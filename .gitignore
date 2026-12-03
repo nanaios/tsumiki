@@ -1,0 +1,52 @@
+# --- Go ---
+# Build output
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Coverage and profiling
+coverage.*
+*.coverprofile
+*.prof
+
+# Go workspace (local only)
+go.work
+go.work.sum
+
+# --- Web UI (Svelte + three.js) ---
+node_modules/
+.svelte-kit/
+web/dist/
+web/build/
+.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Local Tsumiki data ---
+# Workspaces used for manual testing; real workspaces live in mod repos.
+/testdata/local/
+/tmp/
+*.log
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Editors and OS ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
