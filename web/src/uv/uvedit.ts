@@ -121,6 +121,24 @@ export function faceRects(doc: Doc, selected: ReadonlySet<string>, ov?: UVOverri
   return rest.concat(top);
 }
 
+/**
+ * The face that shows resize handles (per-face UV only): the active face
+ * direction of the active cube, or of the first edited cube when the active
+ * cube is not among them. None for "all", disabled faces and Box UV.
+ */
+export function handleFace(
+  doc: Doc,
+  cubes: ReadonlySet<string>,
+  activeCube: string,
+  activeDir: Dir | 'all',
+): { cube: string; dir: Dir } | null {
+  if (doc.uv_mode !== 'per_face' || activeDir === 'all') return null;
+  const cube = cubes.has(activeCube) ? activeCube : cubes.values().next().value;
+  if (!cube) return null;
+  const f = doc.cubes[cube]?.faces[activeDir];
+  return f && f.enabled ? { cube, dir: activeDir } : null;
+}
+
 /** The last face rectangle (the topmost) that contains UV point (u, v), grown by pad on each side. */
 export function hitFace(rects: readonly FaceRect[], u: number, v: number, padU = 0, padV = padU): FaceRect | null {
   for (let i = rects.length - 1; i >= 0; i--) {

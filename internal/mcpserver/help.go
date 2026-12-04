@@ -340,7 +340,9 @@ INVALID_OP              a bad operation or argument; names ops[i] (from 0) and t
 OUT_OF_WORKSPACE        a path outside the workspace -> use a workspace-relative path inside it
 ALREADY_EXISTS          model new with an ID that exists -> select it, or choose another name
 NOT_IMPLEMENTED         Java export (later version) -> save, and export Java from Blockbench for now
-INTERNAL                an unexpected failure (files and the like) -> check with model info, then retry`
+NO_WORKSPACE            no .tsumiki folder above the project folder -> run "tsumiki init" in the mod's root folder
+INTERNAL                an unexpected failure (files, a lost connection to the Tsumiki process) -> check with
+                        model info, then retry`
 
 const helpExport = `
 Saving and exporting

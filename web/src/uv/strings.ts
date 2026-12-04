@@ -30,10 +30,13 @@ const ja = {
   'common.add': '追加',
 
   // canvas
+  'panel.label': 'UV とテクスチャ',
   'view.fit': '全体を表示',
   'view.uvSpace': 'UV {w}×{h}',
   'view.imageSize': '{w}×{h} px',
   'view.readOnly': 'Claude が編集中のため描けません',
+  'view.hintEdit': 'ホイールで拡大縮小、右か中ボタンのドラッグで移動',
+  'view.hintPaint': 'ホイールで拡大縮小、中ボタンのドラッグで移動。右ボタンはサブの色で描きます',
 
   // colors and palette
   'color.primary': 'メインの色（左クリック）',
@@ -55,6 +58,7 @@ const ja = {
   'tool.rect': '矩形 (U)。Shift で正方形',
   'tool.fillShapes': '矩形を塗りつぶす',
   'tool.brushSize': 'ブラシの大きさ',
+  'tool.group': '描画の道具',
 
   // UV editing
   'uv.auto': 'UV 自動配置',
@@ -70,6 +74,8 @@ const ja = {
   'uv.boxHint': 'ドラッグで UV の位置を移動（1 px 単位）',
   'uv.faceHint': 'ドラッグで移動、角で大きさを変更（Shift で 0.25 単位）',
   'uv.notBoxTexture': 'エンティティのモデルは最初のテクスチャだけを使います',
+  'uv.noCubes': 'このモデルにはまだキューブがありません',
+  'uv.lockFailed': '編集権を取れなかったため、UV の変更を取り消しました',
 
   // operation labels (shown in the history and to Claude)
   'label.pen': '{tex} にペンで描画',
@@ -116,10 +122,13 @@ const en: Record<StrKey, string> = {
   'common.cancel': 'Cancel',
   'common.add': 'Add',
 
+  'panel.label': 'UV and texture',
   'view.fit': 'Fit to panel',
   'view.uvSpace': 'UV {w}×{h}',
   'view.imageSize': '{w}×{h} px',
   'view.readOnly': 'Claude is editing; painting is disabled',
+  'view.hintEdit': 'Wheel: zoom. Right or middle drag: pan',
+  'view.hintPaint': 'Wheel: zoom. Middle drag: pan. The right button paints with the secondary color',
 
   'color.primary': 'Primary color (left button)',
   'color.secondary': 'Secondary color (right button)',
@@ -139,6 +148,7 @@ const en: Record<StrKey, string> = {
   'tool.rect': 'Rectangle (U). Shift: square',
   'tool.fillShapes': 'Filled rectangles',
   'tool.brushSize': 'Brush size',
+  'tool.group': 'Paint tools',
 
   'uv.auto': 'Auto UV',
   'uv.autoSelected': 'Lay out the UVs of the selected cubes again',
@@ -153,6 +163,8 @@ const en: Record<StrKey, string> = {
   'uv.boxHint': 'Drag to move the UV layout (whole pixels)',
   'uv.faceHint': 'Drag to move, drag a corner to resize (Shift: 0.25 steps)',
   'uv.notBoxTexture': 'Entity models only use their first texture',
+  'uv.noCubes': 'This model has no cubes yet',
+  'uv.lockFailed': 'Could not get the lock, so the UV change was undone.',
 
   'label.pen': 'Draw on {tex}',
   'label.eraser': 'Erase on {tex}',

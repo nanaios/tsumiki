@@ -304,6 +304,8 @@ func nextHint(code string) string {
 		return `save with model action "save" and export Java from Blockbench for now`
 	case model.CodeInternal:
 		return `check the state with model action "info", then try again`
+	case model.CodeNoWorkspace:
+		return `run "tsumiki init" in the mod's root folder (the one with build.gradle), then call again`
 	}
 	return ""
 }

@@ -14,6 +14,7 @@ import {
   faceTextureOp,
   faceUVOp,
   faceValues,
+  handleFace,
   hitCorner,
   hitFace,
   moveBoxOffsets,
@@ -286,5 +287,22 @@ describe('face controls', () => {
     expect(cubesTarget(['c3', 'c4'])).toBe(tr('label.cubes', { n: 2 }));
     expect(faceTarget(['c3'], 'north')).toBe('c3 north');
     expect(faceTarget(['c3'], 'all')).toBe(`c3 ${tr('uv.faceAll')}`);
+  });
+});
+
+describe('handleFace', () => {
+  it('is the active face of the active cube, else of the first edited cube', () => {
+    const doc = blockDoc();
+    expect(handleFace(doc, new Set(['c1', 'c2']), 'c2', 'north')).toEqual({ cube: 'c2', dir: 'north' });
+    expect(handleFace(doc, new Set(['c1', 'c2']), 'c9', 'south')).toEqual({ cube: 'c1', dir: 'south' });
+    expect(handleFace(doc, new Set(['c1']), 'c2', 'north')).toEqual({ cube: 'c1', dir: 'north' });
+  });
+
+  it('has none for all faces, disabled faces, no cubes and Box UV', () => {
+    const doc = blockDoc();
+    expect(handleFace(doc, new Set(['c1']), 'c1', 'all')).toBeNull();
+    expect(handleFace(doc, new Set(['c1']), 'c1', 'down')).toBeNull();
+    expect(handleFace(doc, new Set(), '', 'north')).toBeNull();
+    expect(handleFace(entityDoc(), new Set(['c1']), 'c1', 'north')).toBeNull();
   });
 });
