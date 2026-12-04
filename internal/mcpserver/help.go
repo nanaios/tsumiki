@@ -80,7 +80,8 @@ Workflow
 Working with the human: they watch in the browser editor (model info shows the URL) and may edit too.
 One lock per model: your edit takes it while it is free and keeps it 60 s after your last call; give it back
 with model action=lock_release when you finish. If the human holds it you get LOCKED_BY_HUMAN: ask them, or
-send model action=lock_request. query selection shows what the human has selected ("this part").
+send model action=lock_request. query, render, model info, save and export never need the lock.
+query selection shows what the human has selected ("this part").
 Keep calls few: batch ops, query only what you need (ids, depth, fields), and use render to check shapes.`
 
 const helpCoords = `
@@ -315,7 +316,7 @@ Painting: paint_face turns UV rectangles into image pixels for you (image size /
 const helpLock = `
 Lock (one per model)
 - Holder: free, claude (one connection) or human (any editor tab). Reading always works: query, render,
-  help, model list/info.
+  help, model list/info. So do save and export: they write the current state, the human's changes included.
 - Your edit or texture call takes a free lock by itself (its label shows in the editor) and extends your own
   lock. The lock ends 60 s after your last call on the model (every tool call on the model counts), unless
   the workspace config sets another time.
@@ -327,14 +328,15 @@ Lock (one per model)
   yes)" until then; go on when the lock is free.
 - The human can take the lock from you (after a confirmation). Your next call on that model then returns
   LOCK_LOST once, with a summary of the changes made since, and does nothing else. Read it, check with
-  query if needed, then continue; your next edit takes the lock again if it is free.`
+  query if needed, then make the call again if you still need it; your next edit takes the lock again if it
+  is free.`
 
 const helpErrors = `
 Errors: "[model] CODE: message", then "next: ...". A call that fails changes nothing.
 NO_MODEL_SELECTED       no model is selected for this connection -> model list, then select (or new)
 LOCKED_BY_HUMAN         the human is editing -> ask the user, or model lock_request with a note
 LOCKED_BY_OTHER_CLAUDE  another Claude session is editing -> tell the user and wait; never take it over
-LOCK_LOST               the human took the lock; the message summarizes their changes -> read, then continue
+LOCK_LOST               the human took the lock; the message summarizes their changes -> read, call again
 NOT_FOUND               unknown model, part or texture ID -> check with model list or query
 INVALID_OP              a bad operation or argument; names ops[i] (from 0) and the reason -> fix and resend
 OUT_OF_WORKSPACE        a path outside the workspace -> use a workspace-relative path inside it

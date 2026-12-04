@@ -291,7 +291,8 @@ func nextHint(code string) string {
 	case model.CodeLockedByOtherClaude:
 		return "tell the user that another Claude session is editing this model and wait; do not take it over"
 	case model.CodeLockLost:
-		return "read the summary above (query the outline if needed), then continue"
+		return "read the summary above (query the outline if needed), then make this call again if you still need it: " +
+			"query, render, save and export work while the human holds the lock; edits wait until it is free"
 	case model.CodeNotFound:
 		return "check the IDs with query (outline or textures)"
 	case model.CodeInvalidOp:

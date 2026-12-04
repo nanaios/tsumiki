@@ -8,12 +8,12 @@
 
 - 第3組までは Claude Code のサブエージェントに分担させました。各エージェントは contract.md に従い、自分の担当フォルダだけを書き換えます。
 - サブエージェントは同時に2つまで（多くても3つ）にします。仕事を小さく分け、1組が終わってから次の組に進みます。使用量を抑えるためです。
-- 第4組から第6組は、サブエージェントを使わずに実装しました（第4組はユーザーの指示）。次の段階でどうするかは、始める前にユーザーに確かめます。
+- 第4組から第6組と「つないで動かす」段階は、サブエージェントを使わずに進めました（第4組はユーザーの指示）。次の段階でどうするかは、始める前にユーザーに確かめます。
 - 1組が終わるたびに、`go vet`、`go test -race`、`svelte-check`、`vitest` を自分で回して確かめます。
 
-## 状態（2026-12-04、第6組のあと）
+## 状態（2026-12-04、つないで動かす段階のあと）
 
-すべての部分の実装が終わりました。残りは、つないで動かす確認、見直し、仕上げです。
+すべての部分の実装が終わり、実際の Claude Code とつないで動かす確認もほぼ済みました。残りは、ゲームでの確認、見直し、仕上げです。
 
 | 部分 | 状態 |
 | --- | --- |
@@ -33,20 +33,19 @@
 | `web/src` の画面の枠（レイアウト、アウトライナー、プロパティ、ロックの帯、ステータスバー、ショートカット、コピーと貼り付け、モデル一覧） | 完成。テストあり |
 | `web/src/viewport`（3D ビュー） | 完成。テストあり。サーバーなしの仮ページで、表示、選択、4つの編集ハンドル、描画、カメラを目で確かめた |
 | `web/src/uv` と `web/src/lib/paint.ts`（UV とテクスチャの画面、描画の道具） | 完成。テストあり。実際の画面で動きを確かめた（下の「第6組で確かめたこと」） |
-| プラグイン、CI、リリース、ビルドの手順、説明書 | 書いてある（動作は未確認） |
+| プラグイン（`plugins/tsumiki`） | 実際の Claude Code で読み込めることを確かめた（`--plugin-dir`。下の「つないで動かす段階で確かめたこと」）。マーケットプレイスからの導入は未確認 |
+| CI、リリース、ビルドの手順、説明書 | 書いてある（動作は未確認） |
 
-2026-12-04 の確認（第6組のあと）：`go vet ./...` が通り（Linux と macOS 向けにも vet した）、12のパッケージすべて（cmd/tsumiki の e2e を含む）で `go test -race ./...` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の309件が通ります。
+2026-12-04 の確認（つないで動かす段階のあと）：`go vet ./...` が通り（Linux と macOS 向けにも vet した）、12のパッケージすべて（cmd/tsumiki の e2e を含む）で `go test -race ./...` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の309件が通ります。
 
 ## 残りの作業
 
 1. **第4組**（済み、2026-12-04）：`internal/core` と `web/src/viewport`
 2. **第5組**（済み、2026-12-04）：`internal/mcpserver` と `internal/server`
 3. **第6組**（済み、2026-12-04）：`internal/relay` と `cmd/tsumiki`、`web/src/uv`、`internal/paint` の操作ごとのテスト
-4. **つないで動かす**（サブエージェントを使わずに行う）：
-   - 第6組で、ビルドした画面を埋め込んだバイナリで `tsumiki init`、`tsumiki mcp`（MCP クライアントから）、`open`、`status`、`stop` を通し、内蔵ブラウザで UV パネルを確かめた（下の「第6組で確かめたこと」）。残りは次のとおりです。
-   1. 実際の Claude Code に `.mcp.json`（`tsumiki init --mcp-json`）でつなぎ、Claude にモデルを作らせる。プラグイン（`plugins/tsumiki`）からも入れてみる。
-   2. Claude の編集中に人間が画面で編集する流れ（ロック、強制解除、`lock_request`、元に戻す）を、実際の Claude と画面で一通り通す。
-   3. 保存した `.bbmodel` を Blockbench で開けるか、書き出した JSON をゲームで読めるかを確かめる（人の手が要る）。
+4. **つないで動かす**（ほぼ済み、2026-12-04。サブエージェントは使わず）：
+   - 済み：実際の Claude Code に `.mcp.json` とプラグインでつなぎ、Claude にエンティティ、ブロック、アイテムを作らせた。ロックの流れ（強制解除、LOCK_LOST、LOCKED_BY_HUMAN、`lock_request`、「Claude に渡す」、元に戻す、別のセッションとの競合）を実際の Claude と画面で通した。保存した `.bbmodel` が Blockbench 5.2.4 で開けた。見つけた問題は直した（下の「つないで動かす段階で確かめたこと」）。
+   - 残り：書き出した JSON をゲームで読めるかの確認（人の手が要る。Mod の開発環境で `runClient` などを使う）。マーケットプレイスからのプラグインの導入（`/plugin marketplace add nanaios/tsumiki`。リポジトリを公開してから）。
 5. **見直し**：2つのサブエージェント（Go 側と画面側）で、contract.md との食い違いを探して直します。
 6. **仕上げ**：
    - `node scripts/notices.mjs` で `THIRD_PARTY_NOTICES.md` を作ります。
@@ -73,6 +72,35 @@
 - 編集モード：Box UV のキューブをドラッグすると、整数単位で `uv_offset` が変わる（「c2 の UV を移動」）。ブロックでは面の角をドラッグして UV の大きさを変え、面の回転とテクスチャの割り当てを変えられ、元に戻すで戻る。
 - ホイールでの拡大縮小、「全体を表示」、ピクセルの座標の表示。テクスチャのないモデルでは「+ テクスチャ」の案内が出る。コンソールのエラーはなかった。
 
+## つないで動かす段階で確かめたこと
+
+Claude デスクトップアプリに入っている Claude Code（claude.exe 2.1.335）を CLI として使いました（ユーザーに `auth login` してもらった）。一時フォルダのテスト用 Mod（`tsumiki init --mcp-json` 済み）で、Claude（Sonnet 5.5）を `-p` で動かし、許可したのは Tsumiki のツールだけです。画面は内蔵ブラウザで見ました。
+
+- `.mcp.json`：`-p` では承認なしで読み込まれ（`source: project`）、6つのツールが見えた。`claude mcp get` も設定を正しく読んだ。
+- エンティティ（キツネ）：help（workflow、edit.ops、texture.ops、uv、coords）を読んでから、形とテクスチャをそれぞれ1回の呼び出しで作り、render で3方向を見て直してから保存した。46秒かかり、ツールのエラーはなかった。モデル一覧とエディタにもその場で出た。
+- ブロック（木箱）：側面と上下面で別のテクスチャを描き、保存して JSON を書き出した（ブロックモデル、blockstate、items、アイテムモデル）。31秒で、エラーなし。
+- プラグイン（`--plugin-dir plugins/tsumiki`）：Claude は最初にスキル `tsumiki:tsumiki` を読み込み、プラグインの MCP サーバーにつながった。ワークスペースのない Mod では NO_WORKSPACE を受けて、ユーザーに `tsumiki init` を頼んだ。init のあとは、アイテム（ルビー）を作って書き出した。`claude plugin validate` も通った（アイコンがないという警告だけ）。
+- ロック：
+  - Claude の作業中に画面で強制解除すると、次の呼び出しが LOCK_LOST になった。Claude は取り返そうとせず、`lock_request` を送って待った。
+  - 「Claude に渡す」で空けて続きを頼むと、`model info` の履歴で人間の変更（c15 を非表示）に気づき、意図を確かめてきた。
+  - 人間の編集中に頼むと、LOCKED_BY_HUMAN を受けて `lock_request` を送り、渡したあとで編集した。
+  - 人間が Claude の変更を元に戻すと、`model info` の「Undo: …」と read_region で確かめた。
+  - 2つのセッションで同時に編集すると、後から来た側は LOCKED_BY_OTHER_CLAUDE を受け、奪わずにユーザーに知らせた。
+- 画面で選んだパーツへの「これを太くして」は、`query selection` で胴体を見つけて直した。
+- 新しい版のバイナリで中継役を動かすと、古い版の常駐プロセスを止めて新しい版を起動し、開いていたエディタ画面もつなぎ直した。
+- Blockbench 5.2.4 で、保存した3つの `.bbmodel` がテクスチャ付きで開けた。アウトライナーの階層も「最近開いたモデル」のサムネイルも正しかった。
+
+見つけて直したこと：
+
+- Claude が「保存にもロックが要る」と思い込んでいた。LOCK_LOST のあとで保存をやり直さずに `lock_request` を送ったり、「ロックを返してくれたら保存します」と言ったりした。実際には、保存と書き出しはロックなしでできる。そこで、help の workflow、lock、errors、LOCK_LOST の `next:`、`lock_request` の結果、スキル、contract §5、usage.md にそう書き足した。直したあとで同じ場面を試すと、Claude は LOCK_LOST の要約を読んでから、そのまま保存した。
+- usage.md に、ツールを使うたびの確認を省くための許可の名前を足した（プラグインは `mcp__plugin_tsumiki_tsumiki`、`.mcp.json` は `mcp__tsumiki`）。
+
+気づいたこと（直していない）：
+
+- `claude -p --resume` は、呼び出すたびに `tsumiki mcp` を起動し直すので、別の接続になる。そのため最初の呼び出しが NO_MODEL_SELECTED になり（Claude は list と select で戻る）、前の接続あての LOCK_LOST は届かない。どちらも仕様どおり。対話のセッションでは中継役が続くので起きない。1つのプロセスに続けてメッセージを送る形で、LOCK_LOST と変更の要約が届くことも確かめた。
+- アイテムモデルを書き出すときの親は、contract どおり `minecraft:block/block` になる。そのため、手に持ったときやインベントリでは、ブロックと同じ見え方になる（Claude も指摘した）。アイテムの既定の親や `display` をどうするか、決めておくとよい。
+- 人間の操作の履歴のラベルは ID だけになる（例：「c15 を非表示」）。LOCK_LOST の要約には名前と変わった値も出る（`~ c15 tail_end visible(false)`）ので、Claude は困らなかった。
+
 ## 引き継ぎ事項
 
 これからの担当への申し送りです。
@@ -84,12 +112,18 @@
   - 呼び出しをやり直すのは、届いていないことが確かなとき（接続の拒否、セッションがない、トークンの拒否）に1回だけです。ほかの失敗は INTERNAL で「`model info` で確かめてから」と返します。
   - `tsumiki serve` は、同じワークスペースの常駐プロセスが動いていれば起動しません。ポートがほかのプログラムに使われていれば、`tsumiki open` がポートを移すと案内します（移すのは中継役と `open` の仕事）。
   - e2e テストは `go build` でバイナリを作るので、数秒から数十秒かかります。`go test -short` で省けます。
+- **実際の Claude Code で試す方法**：
+  - Claude デスクトップアプリに入っている claude.exe は CLI として使えます（`auth login` が要ります）。
+  - テスト用の Mod で、`claude -p --model sonnet --output-format stream-json --verbose --permission-prompts none --allowedTools mcp__tsumiki --strict-mcp-config --mcp-config .mcp.json` のように動かします。
+  - このセッションの環境変数（`CLAUDE*`、`ANTHROPIC_*`）は外し、`TSUMIKI_HOME` と、作ったバイナリのある PATH を渡します。
+  - `--strict-mcp-config` を付けないと、アカウントのコネクタ（メールなど）も読み込まれます。
+  - 何度かのやり取りで同じ接続を保つには、`--input-format stream-json` で1つのプロセスにメッセージを続けて送ります。
 - **契約からの小さな逸脱**（各パッケージのコメントにも書いてあります）：
   - ops：`mirror_copy` で y 軸か z 軸に沿って反転するときは、UV を幾何的に正しい向きに反転します。`set_model` は面ごとの UV を拡大縮小せず、UV がはみ出すと警告します。
   - bbmodel：書き出し先のパスがないテクスチャだけは、画素が失われないよう `source`（データ URL）で埋め込みます。
   - workspace：`init` のオプションで明示した値は、既存の設定を上書きします。ホームフォルダの `~/.tsumiki` はワークスペースとして扱いません。壊れた `workspaces.json` は `.broken` という名前に変えて退避し、作り直します。
   - core：空の `ops` の `Edit` は INVALID_OP です。`Request` は Claude だけ、`ForceTake` は人間だけが使えます（ほかは INVALID_OP）。Windows と macOS では、`Get` は大文字と小文字だけが違う ID でも読み込み済みのモデルを返します（同じファイルを2つ開かないため）。Claude の `Edit` は、操作の検証より先にロックを取ります（失敗した呼び出しでもロックは残り、60秒で切れます）。
-  - mcpserver：query の outline の列は、2つの空白で区切って揃えます（spec の例とは空白の数が少し違います）。outline と element では、知らない ID は NOT_FOUND にします。ツールの引数は厳しく読み、知らない引数は INVALID_OP にします。モデルに結びつかないエラーには `[id]` を付けません。第6組で、中継役のために `LocalResult`（help をその場で答える）と `ErrorResult` を公開し、NO_WORKSPACE の `next:` と help の errors の行を足しました。
+  - mcpserver：query の outline の列は、2つの空白で区切って揃えます（spec の例とは空白の数が少し違います）。outline と element では、知らない ID は NOT_FOUND にします。ツールの引数は厳しく読み、知らない引数は INVALID_OP にします。モデルに結びつかないエラーには `[id]` を付けません。第6組で、中継役のために `LocalResult`（help をその場で答える）と `ErrorResult` を公開し、NO_WORKSPACE の `next:` と help の errors の行を足しました。つなぐ段階で、保存と書き出しはロックなしでできることを、help、LOCK_LOST の `next:`、`lock_request` の結果に書き足しました（contract §5 も同じく直しました）。
   - server：ExtraOrigins の Host も許します。HTML には `X-Frame-Options: DENY` も付けます。画面がビルドされていないときの案内ページは、webui パッケージのものを使います（Options は変えていません）。
   - relay：トークンを拒否された（401）ときも、届いていないので1回だけやり直します。常駐プロセスは作業フォルダを `~/.tsumiki` にして起動します（プロジェクトのフォルダを使用中のままにしないため）。
   - CLI：`init`、`open` などの旗は、位置の引数の後にも書けます。`TSUMIKI_WORKSPACE` を見るのは `mcp` だけで、ほかのコマンドは今いるフォルダからワークスペースを探します。`serve --log-file` のログは 10 MiB を超えると `daemon.log.1` に移してから書き始めます。`init --mcp-json` は、すでにある `tsumiki` の項目を書き換えません。`open` は、まだないモデルの ID なら stderr に知らせます（URL は出します）。

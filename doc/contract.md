@@ -218,7 +218,7 @@ create/resize/palette lines as noted; `! ...` for warnings.
 
 One lock per model. Holder: free | claude (owner = MCP connection key) |
 human (any editor tab). Reading (query, render, snapshot, selection,
-camera) is always allowed.
+camera) is always allowed, and so are save and export (they need no lock).
 
 - Claude edit/paint/undo: free → Claude acquires (label = the call's label,
   or a generated one like "add_cube ×2"); held by same connection → extend

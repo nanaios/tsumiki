@@ -227,7 +227,8 @@ func (c *call) modelLock(a ModelArgs) *mcp.CallToolResult {
 	line := fmt.Sprintf("[%s] lock: %s", d.ID(), lockText(l, l.Holder == core.HolderClaude && l.Owner == act.ID))
 	switch {
 	case a.Action == "lock_request" && l.Holder == core.HolderHuman:
-		line += "\nthe editor shows your request; wait for the human to give the lock back, then edit"
+		line += "\nthe editor shows your request; wait for the human to give the lock back, then edit" +
+			" (query, render, save and export work meanwhile)"
 	case a.Action == "lock_request" && l.Holder == core.HolderFree:
 		line += "\nthe lock is free: just edit (or use lock_acquire)"
 	}

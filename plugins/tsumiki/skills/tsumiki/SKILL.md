@@ -51,12 +51,13 @@ browser, next to the chat) and can edit the same model there.
   `model` action `lock_release` when you are done.
 - `LOCKED_BY_HUMAN`: the user is editing. Ask them, or send
   `model` action `lock_request` (they get a notification), and wait.
-- `LOCK_LOST`: the user took the lock from you. Read the summary of their
-  changes and `query` again before you continue. Never try to take the lock
-  back.
-- `query`, `render` and `model info` always work; `query` with
-  `what: "selection"` tells you which parts the user selected in the editor
-  ("make this thicker" refers to them).
+- `LOCK_LOST`: the user took the lock from you, and that call did nothing.
+  Read the summary of their changes and `query` again, then repeat the call
+  if you still need it. Never try to take the lock back.
+- `query`, `render`, `model info`, `save` and `export` always work, even
+  while the user holds the lock; `query` with `what: "selection"` tells you
+  which parts the user selected in the editor ("make this thicker" refers to
+  them).
 
 ## Conventions
 
