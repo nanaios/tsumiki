@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tsumiki": {
+      "command": "tsumiki",
+      "args": ["mcp"]
+    }
+  }
+}

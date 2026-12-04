@@ -1,0 +1,105 @@
+{
+	"meta": {
+		"format_version": "4.10",
+		"model_format": "modded_entity",
+		"box_uv": true
+	},
+	"name": "golem",
+	"model_identifier": "golem",
+	"resolution": {"width": 4, "height": 4},
+	"elements": [
+		{
+			"name": "torso",
+			"rescale": false,
+			"locked": false,
+			"from": [-4, 0, -2],
+			"to": [4, 8, 2],
+			"autouv": 0,
+			"color": 1,
+			"origin": [0, 0, 0],
+			"uv_offset": [0, 0],
+			"faces": {
+				"north": {"uv": [2, 2, 3, 3], "texture": 0},
+				"east": {"uv": [2, 2, 3, 3], "texture": 0},
+				"south": {"uv": [2, 2, 3, 3], "texture": 0},
+				"west": {"uv": [2, 2, 3, 3], "texture": 0},
+				"up": {"uv": [2, 2, 3, 3], "texture": 0},
+				"down": {"uv": [2, 2, 3, 3], "texture": 0}
+			},
+			"type": "cube",
+			"uuid": "cccccccc-0000-4000-8000-000000000011"
+		},
+		{
+			"name": "arm",
+			"from": [4, 2, -1],
+			"size": [2, 6, 2],
+			"origin": [5, 8, 0],
+			"uv_offset": [1, 1],
+			"faces": {
+				"north": {"uv": [0, 0, 1, 1], "texture": "dddddddd-0000-4000-8000-000000000011"},
+				"east": {"uv": [0, 0, 1, 1], "texture": "dddddddd-0000-4000-8000-000000000011"},
+				"south": {"uv": [0, 0, 1, 1], "texture": "dddddddd-0000-4000-8000-000000000011"},
+				"west": {"uv": [0, 0, 1, 1], "texture": "dddddddd-0000-4000-8000-000000000011"},
+				"up": {"uv": [0, 0, 1, 1], "texture": "dddddddd-0000-4000-8000-000000000011"},
+				"down": {"uv": [0, 0, 1, 1], "texture": "dddddddd-0000-4000-8000-000000000011"}
+			},
+			"uuid": "cccccccc-0000-4000-8000-000000000012"
+		}
+	],
+	"groups": [
+		{
+			"name": "old_name",
+			"origin": [9, 9, 9],
+			"uuid": "aaaaaaaa-0000-4000-8000-000000000012",
+			"shade": false,
+			"children": []
+		}
+	],
+	"outliner": [
+		{
+			"name": "torso_bone",
+			"origin": [0, 0, 0],
+			"color": 0,
+			"uuid": "aaaaaaaa-0000-4000-8000-000000000011",
+			"export": true,
+			"mirror_uv": false,
+			"isOpen": true,
+			"locked": false,
+			"visibility": true,
+			"autouv": 0,
+			"children": [
+				"cccccccc-0000-4000-8000-000000000011",
+				{
+					"name": "arm_bone",
+					"origin": [5, 8, 0],
+					"rotation": [-30, 0, 0],
+					"color": 0,
+					"uuid": "aaaaaaaa-0000-4000-8000-000000000012",
+					"export": true,
+					"isOpen": false,
+					"visibility": true,
+					"children": ["cccccccc-0000-4000-8000-000000000012"]
+				}
+			]
+		}
+	],
+	"textures": [
+		{
+			"name": "Golem Skin.png",
+			"folder": "",
+			"namespace": "",
+			"id": "0",
+			"width": 4,
+			"height": 4,
+			"uv_width": 4,
+			"uv_height": 4,
+			"particle": false,
+			"render_mode": "default",
+			"visible": true,
+			"mode": "bitmap",
+			"saved": false,
+			"uuid": "dddddddd-0000-4000-8000-000000000011",
+			"source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAUUlEQVR4nABEALv/BAcNMv8oAAD/KAAA/ygAAP8EACgA/wAAAP8AAAD/AAAA/wQAKAD/AAAA/wAAAP8AAAD/BAAoAP8AAAD/AAAA/wAAAP8DAEWLETdHufr5AAAAAElFTkSuQmCC"
+		}
+	]
+}

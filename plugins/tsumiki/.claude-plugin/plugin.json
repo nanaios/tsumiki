@@ -1,0 +1,14 @@
+{
+  "name": "tsumiki",
+  "displayName": "Tsumiki",
+  "version": "0.1.0",
+  "description": "Build and edit Minecraft Java entity, block and item models with Claude while you watch and edit them in the browser. Needs the tsumiki command on PATH.",
+  "author": {
+    "name": "nanaios",
+    "url": "https://github.com/nanaios"
+  },
+  "homepage": "https://github.com/nanaios/tsumiki",
+  "repository": "https://github.com/nanaios/tsumiki",
+  "license": "MIT",
+  "keywords": ["minecraft", "model", "bbmodel", "mcp", "neoforge", "fabric"]
+}

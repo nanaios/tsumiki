@@ -1,0 +1,28 @@
+{
+  "name": "tsumiki-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Tsumiki editor (Svelte + three.js), embedded into the Go binary",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@tsconfig/svelte": "5.0.9",
+    "@types/node": "22.20.7",
+    "@types/three": "0.187.0",
+    "svelte": "5.60.0",
+    "svelte-check": "4.7.9",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

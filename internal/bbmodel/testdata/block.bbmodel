@@ -1,0 +1,125 @@
+{
+	"meta": {
+		"format_version": "5.0",
+		"model_format": "java_block",
+		"box_uv": false
+	},
+	"name": "lamp",
+	"parent": "block/block",
+	"ambientocclusion": false,
+	"front_gui_light": false,
+	"visible_box": [1, 1, 0],
+	"variable_placeholders": "",
+	"variable_placeholder_buttons": [],
+	"timeline_setups": [],
+	"unhandled_root_fields": {},
+	"resolution": {"width": 16, "height": 16},
+	"elements": [
+		{
+			"name": "base",
+			"box_uv": false,
+			"rescale": false,
+			"locked": false,
+			"light_emission": 7,
+			"render_order": "default",
+			"allow_mirror_modeling": true,
+			"shade": false,
+			"from": [0, 0, 0],
+			"to": [16, 8, 16],
+			"autouv": 0,
+			"color": 5,
+			"origin": [8, 8, 8],
+			"faces": {
+				"north": {"uv": [0, 8, 16, 16], "texture": 0, "cullface": "north", "tint": 0},
+				"east": {"uv": [0, 8, 16, 16], "rotation": 90, "texture": 0, "cullface": "east"},
+				"south": {"uv": [16, 8, 0, 16], "texture": 0, "tintindex": 1},
+				"west": {"uv": [0, 8, 16, 16], "texture": null},
+				"up": {"uv": [0, 0, 16, 16], "rotation": 180, "texture": 1},
+				"down": {"uv": [0, 0, 16, 16], "texture": false, "x_custom": "kept"}
+			},
+			"type": "cube",
+			"uuid": "cccccccc-0000-4000-8000-000000000021"
+		},
+		{
+			"name": "post",
+			"box_uv": false,
+			"from": [6, 8, 6],
+			"to": [10, 16, 10],
+			"autouv": 0,
+			"color": 0,
+			"rotation": [0, 22.5, 0],
+			"origin": [8, 8, 8],
+			"faces": {
+				"north": {"uv": [6, 0, 10, 8], "texture": 0},
+				"east": {"uv": [6, 0, 10, 8], "texture": 0},
+				"south": {"uv": [6, 0, 10, 8], "texture": 0},
+				"west": {"uv": [6, 0, 10, 8], "texture": 0},
+				"up": {"uv": [6, 6, 10, 10], "texture": "dddddddd-0000-4000-8000-000000000022"}
+			},
+			"type": "cube",
+			"uuid": "cccccccc-0000-4000-8000-000000000022"
+		}
+	],
+	"groups": [
+		{
+			"name": "lamp",
+			"origin": [8, 8, 8],
+			"color": 0,
+			"uuid": "aaaaaaaa-0000-4000-8000-000000000021",
+			"export": true,
+			"mirror_uv": false,
+			"isOpen": true,
+			"locked": false,
+			"visibility": true,
+			"autouv": 0,
+			"children": []
+		}
+	],
+	"outliner": [
+		{
+			"uuid": "aaaaaaaa-0000-4000-8000-000000000021",
+			"isOpen": true,
+			"children": ["cccccccc-0000-4000-8000-000000000021", "cccccccc-0000-4000-8000-000000000022"]
+		}
+	],
+	"textures": [
+		{
+			"name": "lamp_side.png",
+			"folder": "block",
+			"namespace": "testmod",
+			"id": "0",
+			"width": 16,
+			"height": 16,
+			"uv_width": 16,
+			"uv_height": 16,
+			"particle": false,
+			"render_mode": "default",
+			"visible": true,
+			"internal": false,
+			"saved": true,
+			"uuid": "dddddddd-0000-4000-8000-000000000021",
+			"relative_path": "../../src/main/resources/assets/testmod/textures/block/lamp_side.png"
+		},
+		{
+			"name": "lamp_top.png",
+			"folder": "block",
+			"namespace": "testmod",
+			"id": "1",
+			"width": 16,
+			"height": 16,
+			"uv_width": 16,
+			"uv_height": 16,
+			"particle": true,
+			"render_mode": "default",
+			"visible": true,
+			"internal": false,
+			"saved": true,
+			"uuid": "dddddddd-0000-4000-8000-000000000022",
+			"relative_path": "../../src/main/resources/assets/testmod/textures/block/lamp_top.png"
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375, 0.375, 0.375]},
+		"gui": {"rotation": [30, 225, 0], "scale": [0.625, 0.625, 0.625]}
+	}
+}

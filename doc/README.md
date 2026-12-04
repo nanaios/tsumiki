@@ -1,10 +1,13 @@
 # ドキュメント
 
-Tsumiki の設計資料です（日本語）。
+Tsumiki の資料です（contract.md 以外は日本語）。
 
 | ファイル | 内容 |
 | --- | --- |
+| [progress.md](progress.md) | 実装の進み具合と残りの作業（次に何をするか） |
+| [usage.md](usage.md) | 説明書。インストール、ワークスペースの用意、Claude Code へのつなぎ方、画面の操作、困ったとき |
 | [spec.md](spec.md) | 仕様書。決定事項、システム構成、ロック、MCP ツール、データモデル、エディタ画面、セキュリティ、開発フェーズ、未決事項 |
-| [decisions.md](decisions.md) | 設計の検討記録。比べた案と、その案に決めた理由 |
-| [research.md](research.md) | 調査メモ。Claude Code の MCP の起動方法と、Blockbench の既定のショートカット |
+| [decisions.md](decisions.md) | 設計の検討記録。比べた案と、その案に決めた理由。実装で決め直したことも含む |
+| [research.md](research.md) | 調査メモ。Claude Code の MCP の起動方法、Blockbench の既定のショートカット、.bbmodel の形式、Box UV の配置、Minecraft の JSON モデル、MCP の 2026-07-28 版 |
+| [contract.md](contract.md) | 実装の取り決め（英語）。操作の形式、MCP ツールの入出力、WebSocket の通信内容、パッケージの分担 |
 | [images/](images/) | 仕様書の図（システム構成、ロックの状態遷移、エディタ画面の配置） |
