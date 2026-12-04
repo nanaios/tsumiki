@@ -8,10 +8,10 @@
 
 - 第3組までは Claude Code のサブエージェントに分担させました。各エージェントは contract.md に従い、自分の担当フォルダだけを書き換えます。
 - サブエージェントは同時に2つまで（多くても3つ）にします。仕事を小さく分け、1組が終わってから次の組に進みます。使用量を抑えるためです。
-- 第4組は、ユーザーの指示でサブエージェントを使わずに実装しました。次の組でどうするかは、始める前にユーザーに確かめます。
+- 第4組と第5組は、サブエージェントを使わずに実装しました（第4組はユーザーの指示）。次の組でどうするかは、始める前にユーザーに確かめます。
 - 1組が終わるたびに、`go vet`、`go test -race`、`svelte-check`、`vitest` を自分で回して確かめます。
 
-## 状態（2026-12-04、第4組のあと）
+## 状態（2026-12-04、第5組のあと）
 
 | 部分 | 状態 |
 | --- | --- |
@@ -24,28 +24,26 @@
 | `internal/export`（JSON の書き出し） | 完成。テストあり |
 | `internal/webui`（画面の埋め込み） | 完成 |
 | `internal/core`（操作の受付：ロック、履歴、イベント） | 完成。テストあり（`-race` で並行編集も確認） |
-| `internal/mcpserver`（MCP ツール6個と help） | 雛形だけ |
-| `internal/server`（HTTP、WebSocket、セキュリティ） | 雛形だけ |
+| `internal/mcpserver`（MCP ツール6個と help） | 完成。テストあり |
+| `internal/server`（HTTP、WebSocket、セキュリティ） | 完成。テストあり。実際のエディタ画面とつないで確かめた（下の「第5組で確かめたこと」） |
 | `internal/relay`、`cmd/tsumiki`（中継役、CLI） | 雛形だけ |
 | `web/src` の画面の枠（レイアウト、アウトライナー、プロパティ、ロックの帯、ステータスバー、ショートカット、コピーと貼り付け、モデル一覧） | 完成。テストあり |
 | `web/src/viewport`（3D ビュー） | 完成。テストあり。サーバーなしの仮ページで、表示、選択、4つの編集ハンドル、描画、カメラを目で確かめた |
 | `web/src/uv` と `web/src/lib/paint.ts`（UV とテクスチャの画面、描画の道具） | 途中。`paint.ts` の描画処理とテストはある。`UVPanel.svelte` は雛形 |
 | プラグイン、CI、リリース、ビルドの手順、説明書 | 書いてある（動作は未確認） |
 
-2026-12-04 の確認（第4組のあと）：`go vet ./...` が通り、完成した8つのパッケージ（model、workspace、bbmodel、ops、paint、render、export、core）は `go test -race` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の307件が通ります。
+2026-12-04 の確認（第5組のあと）：`go vet ./...` が通り、完成した10のパッケージ（model、workspace、bbmodel、ops、paint、render、export、core、mcpserver、server）は `go test -race` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の307件が通ります。
 
 ## 残りの作業
 
 1組ずつ進めます。サブエージェントを使う場合の指示の原文は、下の付録にあります。
 
 1. **第4組**（済み、2026-12-04）：`internal/core` と `web/src/viewport`
-2. **第5組**：`internal/mcpserver` と `internal/server`
-   - mcpserver：contract.md の7（ツールの入出力と help の文章）。
-   - server：contract.md の11と12。WebSocket のメッセージは `web/src/lib/types.ts` のとおりにし、Host、Origin、トークンを確かめます。
+2. **第5組**（済み、2026-12-04）：`internal/mcpserver` と `internal/server`
 3. **第6組**：`internal/relay` と `cmd/tsumiki`、そして `web/src/uv`
    - relay と CLI：contract.md の13。バイナリを作って全体をつなぐ e2e テストも書きます。
    - uv：UV パネルを作り、`paint.ts` を仕上げます。`internal/paint` の操作ごとのテストも足します。
-4. **つないで動かす**（サブエージェントを使わずに行う）：
+4. **つないで動かす**（サブエージェントを使わずに行う。常駐プロセスと画面と MCP の組み合わせは第5組で一度確かめた）：
    1. web をビルドする（`npm run build`）。
    2. Go のバイナリを作る（`go build`）。
    3. テスト用の Mod フォルダで `tsumiki init` を実行する。`TSUMIKI_HOME` は一時フォルダにする。
@@ -57,25 +55,31 @@
    - `usage.md` を実際の動きと照らし合わせます。
    - README の「現状」を更新します。
 
+## 第5組で確かめたこと
+
+一時的な起動用プログラム（core、mcpserver、server、ビルドした画面をつないだもの。確認後に削除）で、内蔵ブラウザの実際の画面と MCP クライアントを使って、次を確かめました。
+
+- モデル一覧のページが WebSocket でつながり、Claude がモデルを作ると一覧がその場で更新される。
+- エディタ画面にスナップショットが届き、アウトライナーと 3D ビューに出る。Claude の編集とテクスチャがその場で反映され、変更したパーツがオレンジに光る。ロックの帯に Claude のラベルと残り秒数が出る。
+- 人間が強制解除してドラッグで動かすと、Claude の次の呼び出しに LOCK_LOST と変更の要約が1回だけ返る。
+- Claude の `lock_request` が帯と通知に出て、「Claude に渡す」でロックが空き、Claude が続けて編集、保存できる。
+
 ## 引き継ぎ事項
 
 終わった担当から、これからの担当への申し送りです。
 
 - **workspace から relay へ**：常駐プロセスが同じワークスペースのものかを確かめるときは、`==` ではなく `workspace.SamePath` を使います。`c:\` と `C:\` のような書き方の違いで、プロセスが2つ起動するのを防ぐためです。
-- **render から mcpserver へ**：`render.Normalize` で、既定値を埋めた Options が得られます。返答の1行目の「`[id] rendered <view> <size>px (<show>)`」に使います。知らない ID には INVALID_OP ではなく NOT_FOUND を返します。
 - **画面の枠から uv へ**：`Editor.svelte` は、`UVPanel` を props なしで置いています（`Viewport` も同じ置き方で動いています）。
-- **core から server へ**：
-  - WebSocket の hello では `Document.SubscribeSnapshot(fn)` を使います。スナップショットと購読を同時に取るので、スナップショットのあとの変更のイベントだけが、抜けも重複もなく届きます。
-  - `Edit` などは、イベントを配り終えてから戻ります。購読の関数でクライアントの送信待ち行列に積めば、`update`（と `tex`）が `ack` より先に届きます。3D ビューはこの順番を前提に、ドラッグの結果を `ack` まで仮に表示し続けます。
-  - イベントは全購読者で共有します。`Doc`、`Patches`、`Full` は読むだけにします。
-  - ロックの期限が延びたとき（`Touch` を含む）にも `EventLock` を出します。エディタの残り秒数の表示がずれないようにするためです。
-  - 何も変わらなかった操作では、リビジョン、履歴、イベントは増えません。
-- **core から mcpserver へ**：
-  - `Document.Model()` は今のモデルを返します。モデルは書き換えずに丸ごと差し替えるので、ロックなしで `render` や `query` に使えます（受け取った側も書き換え禁止）。
-  - `Document.ExportJSONReport()` は、書いたファイルと飛ばしたファイルに加えて、書き出しの警告も返します。`Document.LoadWarnings()` は読み込み時の警告です。
-  - LOCK_LOST の要約は `ClaimLockLost` が返します（例：`While you did not hold the lock: rev 2 human: Move c1 (~ c1 torso …); rev 3 human: Paint t1 (5 px) (now rev 3)`）。呼び忘れても、`Edit`、`Paint`、`Undo`、`Redo`、`Acquire` が1回だけ LOCK_LOST を返します。
-  - `Info.Recent` は新しいものが最後です。info の `recent:` 行では逆順に並べます。
-  - `Manager.Start` はすぐ戻ります（裏で1秒ごとに `Tick`）。`Close` は2回呼んでも安全です。
+- **mcpserver から relay へ**：
+  - `Tools()` は呼ぶたびに新しい定義を返します。入力スキーマは完全で（ops はオブジェクトの配列）、常駐プロセス側も同じ定義で引数を厳しく読みます（知らない引数は INVALID_OP）。中継役は引数をそのまま転送すれば足ります。
+  - `Help(topic)` と `HelpTopics()` で help を手元で答えられます。`Instructions()` は600文字以内です。
+  - エラー結果は `[id] CODE: message` と、最後の行の `next: ...` です。モデルに結びつかないエラー（NO_MODEL_SELECTED など）には `[id]` を付けません。NO_WORKSPACE も `NO_WORKSPACE: ...` と `next: ...` の形に揃えてください。
+  - 接続キーは `Tsumiki-Connection` ヘッダーで渡します。選択中のモデルとロックはキーごとに分かれます（テストあり）。
+- **server から CLI へ**：
+  - `server.New` には Workspace、Manager、MCP、ポート、16文字以上のトークンが要ります。`ListenAndServe` は、ctx の終了、`POST /api/shutdown`、アイドル停止のどれかで止まります。WebSocket を閉じ、`Manager.Close` で保存してから戻ります（保存に失敗したときだけエラーを返します）。テスト用に `Serve(ctx, listener)` もあります。
+  - `Static` が nil のときは `webui.Placeholder()` のページを出します。`Manager.Start(ctx)` は CLI 側で呼んでください。
+  - `ExtraOrigins`（TSUMIKI_DEV_ORIGINS）は、Origin としてだけでなく Host としても許します。Vite の開発サーバーのプロキシが Host をそのまま転送するためです。
+- **server からつなぎの段階へ**：`internal/webui/ui/dist` は第5組で作り直しました（git の管理外）。画面を変えたら `npm run build` をやり直してください。
 - **viewport から uv へ**：3D ビューの描画は `lib/paint.ts` の `paintBegin`、`paintMove`、`paintEnd`、`paintCancel`、`painting`、`brushOffset` だけを使います。名前や引数を変えないでください。
 - **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。
 - **契約からの小さな逸脱**（各パッケージのコメントにも書いてあります）：
@@ -83,10 +87,12 @@
   - bbmodel：書き出し先のパスがないテクスチャだけは、画素が失われないよう `source`（データ URL）で埋め込みます。
   - workspace：`init` のオプションで明示した値は、既存の設定を上書きします。ホームフォルダの `~/.tsumiki` はワークスペースとして扱いません。壊れた `workspaces.json` は `.broken` という名前に変えて退避し、作り直します。
   - core：空の `ops` の `Edit` は INVALID_OP です。`Request` は Claude だけ、`ForceTake` は人間だけが使えます（ほかは INVALID_OP）。Windows と macOS では、`Get` は大文字と小文字だけが違う ID でも読み込み済みのモデルを返します（同じファイルを2つ開かないため）。Claude の `Edit` は、操作の検証より先にロックを取ります（失敗した呼び出しでもロックは残り、60秒で切れます）。
+  - mcpserver：query の outline の列は、2つの空白で区切って揃えます（spec の例とは空白の数が少し違います）。outline と element では、知らない ID は NOT_FOUND にします。ツールの引数は厳しく読み、知らない引数は INVALID_OP にします。モデルに結びつかないエラーには `[id]` を付けません。
+  - server：ExtraOrigins の Host も許します（上記）。HTML には `X-Frame-Options: DENY` も付けます。画面がビルドされていないときの案内ページは、webui パッケージのものを使います（Options は変えていません）。
 
 ## 付録：残りの担当への指示（原文、英語）
 
-各担当のサブエージェントに渡す指示です。第4組（core と viewport）の指示は、終わったので消しました（git の履歴に残っています）。どれも、次の共通の前置きを前提にしています。
+各担当のサブエージェントに渡す指示です。第4組と第5組（core、viewport、mcpserver、server）の指示は、終わったので消しました（git の履歴に残っています）。どれも、次の共通の前置きを前提にしています。
 
 - contract.md の第0節の決まりに従う。
 - 担当外のファイルは触らず、雛形の API を変えず、依存を増やさない。
@@ -95,76 +101,6 @@
 - 前の作業が途中で止まった部分は、残っているファイルを読んで続きを書く。
 
 `<GOMODCACHE>` は `go env GOMODCACHE` が示すフォルダです。
-
-### mcpserver
-
-```text
-YOUR TASK: package internal/mcpserver — the six MCP tools, their help topics and the daemon's MCP server.
-Contract section 7 is your spec (also read 3, 4, 5 and the doc comments of internal/core/core.go). The stub
-internal/mcpserver/mcpserver.go is your API. You OWN internal/mcpserver/**. internal/core and all lower packages
-are implemented — read their code. Read the go-sdk v1.9.0 API in the module cache
-(<GOMODCACHE>\github.com\modelcontextprotocol\go-sdk@v1.9.0\mcp: server.go AddTool,
-tool.go, protocol.go CallToolResult/ImageContent/TextContent, shared.go RequestExtra.Header, ServerSession.ID).
-Requirements:
-- Tools(): the six *mcp.Tool with short descriptions and input schemas generated from Go structs
-  (jsonschema.For with description tags); the same definitions are used by New (register with mcp.AddTool or
-  Server.AddTool + your own decoding — either way the relay registers Tools() with raw handlers, so the schemas
-  must be complete). ops are arrays of objects (pass them on as json.RawMessage).
-- Connection key: req.Extra.Header.Get(ConnectionHeader), else req.Session.ID(), else "anonymous"; selected model
-  per key (clean up keys of ended sessions when keyed by session ID). Actor{Kind: core.Claude, ID: key}.
-- Every tool on a model: resolve the model (arg or selection; NO_MODEL_SELECTED), Manager.Get, ClaimLockLost →
-  LOCK_LOST result, Touch, then the action. All output formats exactly as in section 7 (outline format
-  including column alignment like the spec example, paging, element JSON lines, selection, textures,
-  uv_layout with overlap/outside detection, info summary, list, edit/texture results with aliases, render image +
-  text). Errors: isError results "[id] CODE: message" + "next: ..." hints from the spec's error table.
-- Help(topic): complete, accurate, compact docs for every topic in section 7 (they are Claude's only manual):
-  workflow (list/select/new → query outline → edit with label → render to check → texture create + paint_face
-  → render show=texture → save; the human may hold the lock; use lock_request; keep edits batched), coords
-  (units, axes, front = north, entity Y conventions, rotations Z-Y-X, pivots), kinds (entity box UV, no cube
-  rotation, block/item constraints), every op with every field and an example, uv (box layout formula,
-  per-face), lock, errors, export (json now, java later), editor (URL, what the human sees).
-- Instructions(): <= 600 chars as described.
-- New(Options): mcp.NewServer(&mcp.Implementation{Name: ServerName, Version}, &mcp.ServerOptions{Instructions:
-  Instructions()}), tools registered.
-Tests (go test -race ./internal/mcpserver/): with a temp workspace + core.Manager and an in-memory client
-(mcp.NewInMemoryTransports) — list/new/select/info/save/export, query outline (exact text for a small model),
-element/selection/textures/uv_layout, edit with aliases, texture create/paint_face/read_region, render returns
-an image, help topics non-empty and every topic in the index resolves, NO_MODEL_SELECTED, two connections with
-different keys select different models (use the HTTP handler + header for this one: httptest server with
-mcp.NewStreamableHTTPHandler and a client transport whose HTTPClient adds the header), LOCK_LOST once after
-core ForceTake, LOCKED_BY_OTHER_CLAUDE.
-```
-
-### server
-
-```text
-YOUR TASK: package internal/server — HTTP server, WebSocket protocol, security, static files. Contract sections
-11 and 12 are your spec; the WS message shapes are EXACTLY those in web/src/lib/types.ts (read it). The stub
-internal/server/server.go is your API. You OWN internal/server/**. internal/core and lower packages are
-implemented (read internal/core/core.go and its implementation). Use github.com/coder/websocket (v1.8.15; read
-its API in <GOMODCACHE>\github.com\coder\websocket@v1.8.15). For tests that need an MCP
-server, build a tiny one with mcp.NewServer and one tool (internal/mcpserver is being written concurrently — do
-not depend on its behaviour).
-Requirements: middleware for Host/Origin checks and bearer token (constant-time) exactly as section 12;
-/mcp with mcp.NewStreamableHTTPHandler (stateful; record MCP activity time for the idle shutdown); /api/health
-(Health JSON) and POST /api/shutdown (202 then graceful stop); static serving from Options.Static (index.html at
-"/" only when the query has no surprises — "/" and "/index.html"; "/assets/*" with immutable caching; 404 for
-others; placeholder page via webui-like bytes when Static is nil: accept a Placeholder []byte? — you may add an
-exported field to Options ONLY if strictly needed; otherwise embed a minimal placeholder string in your
-package), security headers and CSP with the actual port; WebSocket: accept with your own Origin check
-(InsecureSkipVerify on the library check only after yours passed), read limit 64 MiB, per-client writer
-goroutine with a bounded queue (close on overflow), hello/list/op/undo/redo/lock/select/save/export/touch/
-resync/create handling, event → message translation (update then tex/tex_full with base64, lock with Owner
-cleared, saved, selection, closed), models list via Manager.SubscribeList, errors as ack{ok:false,error} or
-{"t":"error"}; ListenAndServe on 127.0.0.1 only, graceful shutdown (close WS, Manager.Close), idle shutdown per
-config (no WS clients, no MCP request or Manager.LastActivity within idle_shutdown_minutes; check every 30 s;
-make the interval overridable for tests via an unexported var).
-Tests (go test -race ./internal/server/, temp workspace with TSUMIKI_HOME=t.TempDir()): Host and Origin
-rejections (403), token (401) on /mcp and /api, health, shutdown, static + CSP headers, WS: hello → snapshot,
-two clients receive update + tex after an op from one of them, ack errors (LOCKED_BY_CLAUDE after a Claude edit
-via core directly), lock take/release, create, export, list subscription, unknown model → error message, idle
-shutdown with a shortened interval, MCP endpoint reachable with token (initialize via an SDK client).
-```
 
 ### relay
 
