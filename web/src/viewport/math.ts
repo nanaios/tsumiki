@@ -218,3 +218,96 @@ export function cssColor(s: string, fallback: [number, number, number]): [number
   const v = parseInt(t, 16);
   return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
 }
+
+// ---- gizmo math -------------------------------------------------------------
+
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+
+function scalev(a: Vec3, s: number): Vec3 {
+  return [a[0] * s, a[1] * s, a[2] * s];
+}
+
+/** Turns v by Euler angles in degrees with R = Rz·Ry·Rx (around X first, then Y, then Z). */
+export function rotateZYX(v: Vec3, rotDeg: Vec3): Vec3 {
+  const [ax, ay, az] = [rotDeg[0] * DEG, rotDeg[1] * DEG, rotDeg[2] * DEG];
+  let [x, y, z] = v;
+  // around X
+  let c = Math.cos(ax);
+  let s = Math.sin(ax);
+  [y, z] = [y * c - z * s, y * s + z * c];
+  // around Y
+  c = Math.cos(ay);
+  s = Math.sin(ay);
+  [x, z] = [x * c + z * s, -x * s + z * c];
+  // around Z
+  c = Math.cos(az);
+  s = Math.sin(az);
+  [x, y] = [x * c - y * s, x * s + y * c];
+  return [x, y, z];
+}
+
+/**
+ * The axes (in the parent's frame) about which changing one component of
+ * a rotation R = Rz·Ry·Rx turns the node: x turns it about Rz·Ry·X, y about
+ * Rz·Y and z about Z. Turning a ring around axis k by an angle therefore
+ * changes component k by exactly that angle.
+ */
+export function gimbalAxes(rotDeg: Vec3): [Vec3, Vec3, Vec3] {
+  return [rotateZYX([1, 0, 0], [0, rotDeg[1], rotDeg[2]]), rotateZYX([0, 1, 0], [0, 0, rotDeg[2]]), [0, 0, 1]];
+}
+
+/**
+ * The angle in radians (counter-clockwise about `normal`, right-hand rule)
+ * of the point where a ray meets the plane through `center` with that
+ * normal, measured from the direction `ref` projected onto the plane. null
+ * when the ray runs (nearly) parallel to the plane or ref is parallel to the
+ * normal.
+ */
+export function ringAngle(center: Vec3, normal: Vec3, ref: Vec3, rayOrigin: Vec3, rayDir: Vec3): number | null {
+  const n = normalize(normal);
+  const d = normalize(rayDir);
+  if (!n || !d) return null;
+  const denom = dot(n, d);
+  if (Math.abs(denom) < 1e-4) return null;
+  const t = dot(n, subv(center, rayOrigin)) / denom;
+  const r = subv(addv(rayOrigin, scalev(d, t)), center);
+  const u = normalize(subv(ref, scalev(n, dot(ref, n))));
+  if (!u) return null;
+  const v = cross(n, u);
+  return Math.atan2(dot(r, v), dot(r, u));
+}
+
+/** The change from angle a to angle b in radians, the short way around (-π..π]. */
+export function angleStep(a: number, b: number): number {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  else if (d <= -Math.PI) d += 2 * Math.PI;
+  return d;
+}
+
+/** Any unit vector perpendicular to v (for the reference direction of a ring). */
+export function perpendicular(v: Vec3): Vec3 {
+  const a: Vec3 = Math.abs(v[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  return normalize(cross(v, a)) ?? [0, 0, 1];
+}
+
+/** Half of the visible height at `distance` in front of a perspective camera (vertical fov in degrees). */
+export function halfHeightAt(distance: number, fovDeg: number): number {
+  return distance * Math.tan((fovDeg * DEG) / 2);
+}
+
+/** The distance at which a perspective camera sees a half height of h (inverse of halfHeightAt). */
+export function distanceForHalfHeight(h: number, fovDeg: number): number {
+  return h / Math.tan((fovDeg * DEG) / 2);
+}
+
+/**
+ * World units per screen pixel at a point: halfHeight is half of the
+ * visible height there (halfHeightAt for a perspective camera, the frustum
+ * half height / zoom for an orthographic one).
+ */
+export function worldPerPixel(halfHeight: number, viewportHeightPx: number): number {
+  return (2 * halfHeight) / Math.max(viewportHeightPx, 1);
+}

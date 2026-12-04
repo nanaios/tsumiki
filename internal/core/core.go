@@ -4,16 +4,31 @@
 // applies the operations atomically, records undo history and an operation
 // log, and notifies subscribers (the WebSocket clients) of the result.
 //
-// STUB: the signatures below are the contract; the bodies are to be written.
+// Concurrency: a Manager guards its map of documents with its own mutex;
+// each Document has one state mutex. Committed models are never modified
+// in place (every change builds a new model, and texture images are
+// copy-on-write), so a model obtained from Document.Model may be read
+// without holding any lock. Events are queued while the state mutex is
+// held and delivered, in order, after it is released.
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"os"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/nanaios/tsumiki/internal/bbmodel"
 	"github.com/nanaios/tsumiki/internal/model"
+	"github.com/nanaios/tsumiki/internal/ops"
 	"github.com/nanaios/tsumiki/internal/workspace"
 )
 
@@ -93,6 +108,9 @@ const (
 )
 
 // Event is delivered to subscribers after each change of a Document.
+//
+// An Event is shared by all subscribers: its slices, Doc and pixel data
+// must be treated as read-only.
 type Event struct {
 	Type    string
 	Rev     int
@@ -185,171 +203,658 @@ type Info struct {
 	Recent    []LogEntry // the last few operations, newest last
 }
 
+// listRefreshInterval is how often Tick re-reads the model list from disk
+// while someone subscribes to it, so that models added or removed outside
+// Tsumiki (for example by Blockbench) show up.
+const listRefreshInterval = 5 * time.Second
+
 // Manager owns the open documents of one workspace.
-type Manager struct{}
+type Manager struct {
+	ws  *workspace.Workspace
+	log *slog.Logger
+
+	clock atomic.Pointer[func() time.Time]
+	// lastAct is the time of the last document access, in Unix nanoseconds.
+	lastAct atomic.Int64
+
+	mu      sync.Mutex
+	docs    map[string]*Document
+	loading map[string]*loadCall
+	closed  bool
+
+	// Background goroutines (the ticker and list notifications).
+	bgMu     sync.Mutex
+	bgClosed bool
+	bg       sync.WaitGroup
+	stop     chan struct{}
+	stopOnce sync.Once
+
+	listMu      sync.Mutex
+	listSubs    map[int]func([]ModelInfo)
+	listNext    int
+	listDirty   bool
+	listRunning bool
+	lastList    []ModelInfo
+	lastRefresh time.Time
+
+	cacheMu sync.Mutex
+	cache   map[string]diskEntry
+}
+
+// loadCall is a load or create of a model in progress. Other callers of Get
+// for the same ID wait for done.
+type loadCall struct {
+	done chan struct{}
+	err  error
+	// retry tells waiting callers to look again instead of failing with err
+	// (a create that did not happen leaves the file on disk to be loaded).
+	retry bool
+}
 
 // NewManager returns a manager for the workspace. Call Start to run the
 // timers (lock expiry and unloading) and Close when done.
 func NewManager(ws *workspace.Workspace, log *slog.Logger) *Manager {
-	panic("not implemented")
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	m := &Manager{
+		ws:       ws,
+		log:      log,
+		docs:     map[string]*Document{},
+		loading:  map[string]*loadCall{},
+		stop:     make(chan struct{}),
+		listSubs: map[int]func([]ModelInfo){},
+		cache:    map[string]diskEntry{},
+	}
+	now := time.Now
+	m.clock.Store(&now)
+	m.lastAct.Store(time.Now().UnixNano())
+	return m
 }
 
 // Workspace returns the workspace.
-func (m *Manager) Workspace() *workspace.Workspace { panic("not implemented") }
+func (m *Manager) Workspace() *workspace.Workspace { return m.ws }
+
+// now returns the current time of the manager's clock.
+func (m *Manager) now() time.Time { return (*m.clock.Load())() }
 
 // Start runs the background ticker (once per second it calls Tick) until ctx
-// is done.
-func (m *Manager) Start(ctx context.Context) { panic("not implemented") }
+// is done or the manager is closed. It returns at once.
+func (m *Manager) Start(ctx context.Context) {
+	if !m.goBackground() {
+		return
+	}
+	go func() {
+		defer m.bg.Done()
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-m.stop:
+				return
+			case <-t.C:
+				m.Tick(m.now())
+			}
+		}
+	}()
+}
+
+// goBackground registers a background goroutine; false after Close.
+func (m *Manager) goBackground() bool {
+	m.bgMu.Lock()
+	defer m.bgMu.Unlock()
+	if m.bgClosed {
+		return false
+	}
+	m.bg.Add(1)
+	return true
+}
 
 // Tick expires locks (sending EventLock) and saves and unloads documents
 // nobody has looked at for UnloadMinutes (no viewers and no access). It is
 // exported so tests can drive time.
-func (m *Manager) Tick(now time.Time) { panic("not implemented") }
+func (m *Manager) Tick(now time.Time) {
+	docs := m.loaded()
+	for _, d := range docs {
+		d.expireLock(now)
+	}
+	m.unloadIdle(now, docs)
 
-// SetClock replaces the time source (tests).
-func (m *Manager) SetClock(now func() time.Time) { panic("not implemented") }
+	m.listMu.Lock()
+	refresh := len(m.listSubs) > 0 && now.Sub(m.lastRefresh) >= listRefreshInterval
+	if refresh {
+		m.lastRefresh = now
+	}
+	m.listMu.Unlock()
+	if refresh {
+		m.notifyList()
+	}
+}
+
+// loaded returns the loaded documents sorted by ID.
+func (m *Manager) loaded() []*Document {
+	m.mu.Lock()
+	docs := make([]*Document, 0, len(m.docs))
+	for _, d := range m.docs {
+		docs = append(docs, d)
+	}
+	m.mu.Unlock()
+	slices.SortFunc(docs, func(a, b *Document) int { return strings.Compare(a.id, b.id) })
+	return docs
+}
+
+// unloadIdle saves and unloads the documents that have been idle for the
+// configured time. A document is saved first and only removed when it is
+// still idle and saved afterwards, so a Get that comes in meanwhile either
+// keeps it loaded or loads the saved file.
+func (m *Manager) unloadIdle(now time.Time, docs []*Document) {
+	minutes := m.ws.Config.UnloadMinutes
+	if minutes <= 0 {
+		return
+	}
+	after := time.Duration(minutes) * time.Minute
+	for _, d := range docs {
+		if d.idle(now, after) && !d.Saved() {
+			if err := d.save(); err != nil {
+				m.log.Error("saving an idle model failed; it stays loaded", "model", d.id, "error", err)
+			}
+		}
+	}
+	var gone []*Document
+	m.mu.Lock()
+	for _, d := range docs {
+		if m.docs[d.id] == d && d.closeIfIdle(now, after) {
+			delete(m.docs, d.id)
+			gone = append(gone, d)
+		}
+	}
+	m.mu.Unlock()
+	for _, d := range gone {
+		m.log.Info("model unloaded after being idle", "model", d.id)
+		d.flush()
+	}
+	if len(gone) > 0 {
+		m.notifyList()
+	}
+}
+
+// SetClock replaces the time source (tests). The last activity time starts
+// over at the new clock's current time.
+func (m *Manager) SetClock(now func() time.Time) {
+	if now == nil {
+		now = time.Now
+	}
+	m.clock.Store(&now)
+	m.lastAct.Store(now().UnixNano())
+}
 
 // List returns all models on disk plus their loaded state, sorted by ID.
-func (m *Manager) List() ([]ModelInfo, error) { panic("not implemented") }
+func (m *Manager) List() ([]ModelInfo, error) {
+	ids, err := m.ws.ListModels()
+	if err != nil {
+		return nil, wrapErr(err, "listing models")
+	}
+	byID := make(map[string]ModelInfo, len(ids))
+	for _, id := range ids {
+		byID[id] = m.diskInfo(id)
+	}
+	for _, d := range m.loaded() {
+		byID[d.id] = d.listInfo()
+	}
+	out := make([]ModelInfo, 0, len(byID))
+	for _, info := range byID {
+		out = append(out, info)
+	}
+	slices.SortFunc(out, func(a, b ModelInfo) int { return strings.Compare(a.ID, b.ID) })
+	return out, nil
+}
 
 // SubscribeList calls fn (with the new list) whenever the model list or a
 // list-visible state changes (created, loaded, unloaded, lock holder,
 // viewers, saved). fn must not block. It returns a cancel function.
-func (m *Manager) SubscribeList(fn func([]ModelInfo)) (cancel func()) { panic("not implemented") }
+func (m *Manager) SubscribeList(fn func([]ModelInfo)) (cancel func()) {
+	m.listMu.Lock()
+	id := m.listNext
+	m.listNext++
+	m.listSubs[id] = fn
+	// The newcomer has not seen lastList: never suppress the next change.
+	m.lastList = nil
+	m.listMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.listMu.Lock()
+			delete(m.listSubs, id)
+			m.listMu.Unlock()
+		})
+	}
+}
+
+// notifyList schedules a list notification. Notifications are coalesced and
+// sent from a background goroutine, only when the list differs from the
+// last one sent.
+func (m *Manager) notifyList() {
+	m.listMu.Lock()
+	if len(m.listSubs) == 0 {
+		m.listMu.Unlock()
+		return
+	}
+	m.listDirty = true
+	if m.listRunning {
+		m.listMu.Unlock()
+		return
+	}
+	if !m.goBackground() {
+		m.listMu.Unlock()
+		return
+	}
+	m.listRunning = true
+	m.listMu.Unlock()
+	go m.runListNotifier()
+}
+
+func (m *Manager) runListNotifier() {
+	defer m.bg.Done()
+	for {
+		m.listMu.Lock()
+		if !m.listDirty || len(m.listSubs) == 0 {
+			m.listRunning = false
+			m.listMu.Unlock()
+			return
+		}
+		m.listDirty = false
+		m.listMu.Unlock()
+
+		list, err := m.List()
+		if err != nil {
+			m.log.Warn("listing models failed", "error", err)
+			continue
+		}
+
+		m.listMu.Lock()
+		if m.lastList != nil && slices.Equal(list, m.lastList) {
+			m.listMu.Unlock()
+			continue
+		}
+		m.lastList = list
+		ids := make([]int, 0, len(m.listSubs))
+		for id := range m.listSubs {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		subs := make([]func([]ModelInfo), len(ids))
+		for i, id := range ids {
+			subs[i] = m.listSubs[id]
+		}
+		m.listMu.Unlock()
+		for _, fn := range subs {
+			fn(slices.Clone(list))
+		}
+	}
+}
 
 // Get returns the document of a model, loading it from disk if needed. It
 // fails with NOT_FOUND when the file does not exist and with INVALID_OP for
 // a bad ID.
-func (m *Manager) Get(id string) (*Document, error) { panic("not implemented") }
+func (m *Manager) Get(id string) (*Document, error) {
+	if err := model.ValidModelID(id); err != nil {
+		return nil, err
+	}
+	for {
+		m.mu.Lock()
+		if m.closed {
+			m.mu.Unlock()
+			return nil, errClosed()
+		}
+		if d := m.lookup(id); d != nil {
+			d.markAccess(m.now())
+			m.mu.Unlock()
+			return d, nil
+		}
+		if c := m.loading[id]; c != nil {
+			m.mu.Unlock()
+			<-c.done
+			if c.err != nil && !c.retry {
+				return nil, c.err
+			}
+			continue
+		}
+		c := &loadCall{done: make(chan struct{})}
+		m.loading[id] = c
+		m.mu.Unlock()
+
+		d, err := m.load(id)
+
+		m.mu.Lock()
+		delete(m.loading, id)
+		if err == nil && m.closed {
+			err = errClosed()
+		}
+		if err == nil {
+			m.docs[id] = d
+		}
+		c.err = err
+		close(c.done)
+		m.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		m.log.Info("model loaded", "model", id)
+		m.notifyList()
+		return d, nil
+	}
+}
+
+// lookup finds a loaded document. On systems whose file names ignore case
+// (Windows, macOS) "Entity/Wolf" names the same file as "entity/wolf", so
+// the loaded document is found by a case-insensitive comparison too.
+// m.mu must be held.
+func (m *Manager) lookup(id string) *Document {
+	if d := m.docs[id]; d != nil {
+		return d
+	}
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		for other, d := range m.docs {
+			if strings.EqualFold(other, id) {
+				return d
+			}
+		}
+	}
+	return nil
+}
+
+// load reads a model from disk.
+func (m *Manager) load(id string) (*Document, error) {
+	file, err := m.ws.ModelPath(id)
+	if err != nil {
+		return nil, err
+	}
+	side, err := m.ws.SidePath(id)
+	if err != nil {
+		return nil, err
+	}
+	mdl, warnings, err := bbmodel.Load(bbmodel.LoadOptions{
+		ID:          id,
+		File:        file,
+		SideFile:    side,
+		Paths:       m.ws,
+		TexturePath: m.texturePath,
+	})
+	if err != nil {
+		if model.CodeOf(err) == model.CodeNotFound {
+			return nil, model.Errf(model.CodeNotFound, "model %s does not exist (%v)", id, messageOf(err))
+		}
+		return nil, wrapErr(err, "loading model "+id)
+	}
+	for _, w := range warnings {
+		m.log.Warn("model loaded with a warning", "model", id, "warning", w)
+	}
+	return newDocument(m, mdl, warnings), nil
+}
+
+// texturePath is the default workspace-relative path of a new texture.
+func (m *Manager) texturePath(mdl *model.Model, name string) string {
+	return m.ws.TexturePath(mdl.Kind, name)
+}
 
 // Create makes a new empty model, saves it immediately and returns its
 // document. It fails with ALREADY_EXISTS when the file exists.
+//
+// kind "" takes the kind from the ID's first segment ("entity/...",
+// "block/...", "item/..."), else block. The display name defaults to the
+// last segment of the ID.
 func (m *Manager) Create(id string, kind model.Kind, opt CreateOptions) (*Document, error) {
-	panic("not implemented")
+	if err := model.ValidModelID(id); err != nil {
+		return nil, err
+	}
+	if kind == "" {
+		if k, ok := model.KindFromID(id); ok {
+			kind = k
+		} else {
+			kind = model.KindBlock
+		}
+	}
+	if !kind.Valid() {
+		return nil, model.Errf(model.CodeInvalidOp, "unknown model kind %q (use entity, block or item)", kind)
+	}
+	name := opt.Name
+	if name == "" {
+		name = id[strings.LastIndex(id, "/")+1:]
+	}
+	if w, h := opt.TextureSize[0], opt.TextureSize[1]; w != 0 || h != 0 {
+		if w < 1 || h < 1 || w > ops.MaxTextureSize || h > ops.MaxTextureSize {
+			return nil, model.Errf(model.CodeInvalidOp, "texture size %dx%d is out of range (1..%d)", w, h, ops.MaxTextureSize)
+		}
+	}
+	file, err := m.ws.ModelPath(id)
+	if err != nil {
+		return nil, err
+	}
+	side, err := m.ws.SidePath(id)
+	if err != nil {
+		return nil, err
+	}
+
+	m.mu.Lock()
+	switch {
+	case m.closed:
+		m.mu.Unlock()
+		return nil, errClosed()
+	case m.lookup(id) != nil, m.loading[id] != nil:
+		m.mu.Unlock()
+		return nil, alreadyExists(id)
+	}
+	c := &loadCall{done: make(chan struct{})}
+	m.loading[id] = c
+	m.mu.Unlock()
+
+	d, err := m.create(id, kind, name, opt.TextureSize, file, side)
+
+	m.mu.Lock()
+	delete(m.loading, id)
+	if err == nil && m.closed {
+		err = errClosed()
+	}
+	if err == nil {
+		m.docs[id] = d
+	} else {
+		c.retry = true // Get loads whatever is on disk
+	}
+	c.err = err
+	close(c.done)
+	m.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	m.log.Info("model created", "model", id, "kind", kind)
+	m.notifyList()
+	return d, nil
+}
+
+// create writes the file of a new model and returns its document.
+func (m *Manager) create(id string, kind model.Kind, name string, size [2]int, file, side string) (*Document, error) {
+	if _, err := os.Stat(file); err == nil {
+		return nil, alreadyExists(id)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, wrapErr(err, "checking "+id)
+	}
+	mdl := model.New(id, name, kind)
+	if size[0] > 0 && size[1] > 0 {
+		mdl.TexW, mdl.TexH = size[0], size[1]
+	}
+	if err := bbmodel.Save(mdl, bbmodel.SaveOptions{File: file, SideFile: side, Paths: m.ws, WriteTextures: true}); err != nil {
+		return nil, wrapErr(err, "saving new model "+id)
+	}
+	return newDocument(m, mdl, nil), nil
+}
+
+func alreadyExists(id string) error {
+	return model.Errf(model.CodeAlreadyExists, "model %s already exists; select it instead", id)
+}
+
+func errClosed() error {
+	return model.Errf(model.CodeInternal, "Tsumiki is shutting down")
 }
 
 // SaveAll saves every loaded document that has unsaved changes.
-func (m *Manager) SaveAll() error { panic("not implemented") }
+func (m *Manager) SaveAll() error {
+	var errs []error
+	for _, d := range m.loaded() {
+		if d.Saved() {
+			continue
+		}
+		if err := d.save(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
 
 // Close saves all documents, sends EventClosed to their subscribers and
 // stops the timers.
-func (m *Manager) Close() error { panic("not implemented") }
+func (m *Manager) Close() error {
+	m.stopOnce.Do(func() { close(m.stop) })
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil
+	}
+	m.closed = true
+	docs := make([]*Document, 0, len(m.docs))
+	for _, d := range m.docs {
+		docs = append(docs, d)
+	}
+	m.docs = map[string]*Document{}
+	m.mu.Unlock()
+	slices.SortFunc(docs, func(a, b *Document) int { return strings.Compare(a.id, b.id) })
+
+	var errs []error
+	for _, d := range docs {
+		if err := d.close(); err != nil {
+			m.log.Error("saving a model on shutdown failed", "model", d.id, "error", err)
+			errs = append(errs, err)
+		}
+	}
+
+	m.bgMu.Lock()
+	m.bgClosed = true
+	m.bgMu.Unlock()
+	m.bg.Wait()
+	return errors.Join(errs...)
+}
 
 // LastActivity returns when any document was last accessed or edited, and
 // the total number of viewers (for the idle shutdown).
-func (m *Manager) LastActivity() (time.Time, int) { panic("not implemented") }
-
-// Document is one open model.
-type Document struct{}
-
-// ID returns the model ID.
-func (d *Document) ID() string { panic("not implemented") }
-
-// Read runs fn with the document's state lock held. fn must only read m and
-// must not keep references to it after returning.
-func (d *Document) Read(fn func(m *model.Model)) { panic("not implemented") }
-
-// Rev returns the current revision (incremented by every change).
-func (d *Document) Rev() int { panic("not implemented") }
-
-// Info returns the summary for the MCP model tool, from the point of view
-// of actor a.
-func (d *Document) Info(a Actor) Info { panic("not implemented") }
-
-// Snapshot returns the full state for an editor that connects.
-func (d *Document) Snapshot() Snapshot { panic("not implemented") }
-
-// Edit applies edit operations (see package ops) as actor a. It checks the
-// lock first: Claude acquires a free lock automatically (with label as the
-// lock label) and extends its own lock; a human acquires a free lock and
-// extends the human lock. Errors: LOCK_LOST (once, for a Claude connection
-// whose lock was taken by the human; the message summarizes the changes
-// made since), LOCKED_BY_HUMAN, LOCKED_BY_OTHER_CLAUDE, LOCKED_BY_CLAUDE
-// (human while Claude holds), and the ops errors. One successful call is
-// one undo step and one EventUpdate.
-func (d *Document) Edit(a Actor, ops []json.RawMessage, label string) (*EditResult, error) {
-	panic("not implemented")
+func (m *Manager) LastActivity() (time.Time, int) {
+	viewers := 0
+	for _, d := range m.loaded() {
+		viewers += d.Viewers()
+	}
+	return time.Unix(0, m.lastAct.Load()), viewers
 }
 
-// Paint applies texture operations (see package paint) as actor a, with
-// the same lock rules as Edit. Read-only batches (only read_region) need no
-// lock, create no history entry and send no event.
-func (d *Document) Paint(a Actor, texture string, ops []json.RawMessage, label string) (*PaintResult, error) {
-	panic("not implemented")
+// recordActivity notes an access at t.
+func (m *Manager) recordActivity(t time.Time) {
+	n := t.UnixNano()
+	for {
+		old := m.lastAct.Load()
+		if n <= old || m.lastAct.CompareAndSwap(old, n) {
+			return
+		}
+	}
 }
 
-// Undo reverts the last change (whoever made it). It needs the lock like an
-// edit. NOTHING_TO_UNDO when the stack is empty.
-func (d *Document) Undo(a Actor) error { panic("not implemented") }
+// diskEntry caches what the list shows for a model that is not loaded.
+type diskEntry struct {
+	modTime time.Time
+	size    int64
+	sideMod time.Time
+	name    string
+	kind    model.Kind
+}
 
-// Redo re-applies the last undone change. NOTHING_TO_REDO when none.
-func (d *Document) Redo(a Actor) error { panic("not implemented") }
+// diskInfo returns the list entry of a model that is not loaded: its name
+// and kind read from the file (cached by modification time).
+func (m *Manager) diskInfo(id string) ModelInfo {
+	info := ModelInfo{ID: id, Name: id[strings.LastIndex(id, "/")+1:], Kind: model.KindBlock, Lock: HolderFree, Saved: true}
+	file, err := m.ws.ModelPath(id)
+	if err != nil {
+		return info
+	}
+	fi, err := os.Stat(file)
+	if err != nil {
+		return info
+	}
+	side, _ := m.ws.SidePath(id)
+	var sideMod time.Time
+	if side != "" {
+		if si, err := os.Stat(side); err == nil {
+			sideMod = si.ModTime()
+		}
+	}
 
-// Save writes the model to disk (bbmodel, PNG textures, side file) and
-// sends EventSaved.
-func (d *Document) Save() error { panic("not implemented") }
+	m.cacheMu.Lock()
+	e, ok := m.cache[id]
+	m.cacheMu.Unlock()
+	if !ok || !e.modTime.Equal(fi.ModTime()) || e.size != fi.Size() || !e.sideMod.Equal(sideMod) {
+		e = diskEntry{modTime: fi.ModTime(), size: fi.Size(), sideMod: sideMod}
+		e.name, e.kind = readListFields(id, file, side)
+		m.cacheMu.Lock()
+		m.cache[id] = e
+		m.cacheMu.Unlock()
+	}
+	if e.name != "" {
+		info.Name = e.name
+	}
+	info.Kind = e.kind
+	return info
+}
 
-// ExportJSON writes the Minecraft JSON files of a block or item model
-// (see package export) into the workspace and returns the workspace-relative
-// paths written and the auxiliary files skipped because they already exist.
-// Entity models fail with NOT_IMPLEMENTED (Java export is a later phase).
-func (d *Document) ExportJSON() (written, skipped []string, err error) { panic("not implemented") }
+// readListFields reads a model's name and kind without loading it: the kind
+// comes from the side file, else the Modded Entity format, else the ID
+// prefix (block/... or item/...), else block — like package bbmodel.
+func readListFields(id, file, side string) (string, model.Kind) {
+	var top struct {
+		Name string `json:"name"`
+		Meta struct {
+			ModelFormat string `json:"model_format"`
+		} `json:"meta"`
+	}
+	if data, err := os.ReadFile(file); err == nil {
+		_ = json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &top)
+	}
+	if side != "" {
+		if s, err := bbmodel.ReadSide(side); err == nil && s.Kind.Valid() {
+			return top.Name, s.Kind
+		}
+	}
+	if top.Meta.ModelFormat == "modded_entity" {
+		return top.Name, model.KindEntity
+	}
+	if k, ok := model.KindFromID(id); ok && (k == model.KindBlock || k == model.KindItem) {
+		return top.Name, k
+	}
+	return top.Name, model.KindBlock
+}
 
-// SavedPaths returns the workspace-relative paths of the .bbmodel and the
-// texture PNGs, for reporting after a save.
-func (d *Document) SavedPaths() []string { panic("not implemented") }
+// wrapErr returns err as a *model.Error with context: the code of a
+// *model.Error in its chain, else INTERNAL.
+func wrapErr(err error, context string) error {
+	var e *model.Error
+	if errors.As(err, &e) {
+		return &model.Error{Code: e.Code, Message: context + ": " + e.Message, OpIndex: e.OpIndex}
+	}
+	return model.Errf(model.CodeInternal, "%s: %v", context, err)
+}
 
-// Saved reports whether there are no unsaved changes.
-func (d *Document) Saved() bool { panic("not implemented") }
-
-// Lock returns the current lock state.
-func (d *Document) Lock() LockState { panic("not implemented") }
-
-// Acquire takes the lock explicitly (Claude's lock_acquire, or a human who
-// starts dragging). It extends the lock if a already holds it.
-func (d *Document) Acquire(a Actor, label string) (LockState, error) { panic("not implemented") }
-
-// Release gives the lock up if a holds it (Claude's lock_release, or the
-// human's "Give to Claude" button). Releasing a lock you do not hold is not
-// an error; the state is returned unchanged.
-func (d *Document) Release(a Actor) (LockState, error) { panic("not implemented") }
-
-// Request records Claude's request for the lock while the human holds it
-// (shown in the editor). When the lock is free it does nothing and returns
-// the state (Claude should use Acquire); when Claude already holds it, same.
-func (d *Document) Request(a Actor, note string) (LockState, error) { panic("not implemented") }
-
-// ForceTake gives the lock to the human even if Claude holds it (after the
-// confirmation dialog). The Claude connection that lost it gets LOCK_LOST
-// with a summary of the changes on its next call.
-func (d *Document) ForceTake(a Actor) (LockState, error) { panic("not implemented") }
-
-// ClaimLockLost returns, once, the pending LOCK_LOST notice of a Claude
-// connection for this document (summary of the changes since the lock was
-// taken). The MCP layer calls it at the start of every tool call on the
-// model.
-func (d *Document) ClaimLockLost(a Actor) (summary string, ok bool) { panic("not implemented") }
-
-// Touch records activity: it extends the actor's lock if it holds it and
-// marks the document as recently accessed.
-func (d *Document) Touch(a Actor) { panic("not implemented") }
-
-// SetSelection stores the human selection (sent by the editor) and sends
-// EventSelection. Unknown IDs are dropped.
-func (d *Document) SetSelection(a Actor, ids []string) { panic("not implemented") }
-
-// Selection returns the last human selection.
-func (d *Document) Selection() []string { panic("not implemented") }
-
-// Log returns the operation log entries with Rev > since, oldest first.
-func (d *Document) Log(since int) []LogEntry { panic("not implemented") }
-
-// Subscribe registers fn for this document's events. Events are delivered
-// in order, synchronously, after the state lock is released; fn must not
-// block and must not call back into the Document (copy and enqueue). It
-// returns a cancel function.
-func (d *Document) Subscribe(fn func(Event)) (cancel func()) { panic("not implemented") }
-
-// AddViewer counts an editor tab looking at the document (it is not
-// unloaded while viewed). Call the returned function when the tab leaves.
-func (d *Document) AddViewer() (release func()) { panic("not implemented") }
+// messageOf returns the message of a *model.Error (without its code), or
+// err.Error().
+func messageOf(err error) string {
+	var e *model.Error
+	if errors.As(err, &e) {
+		return e.Message
+	}
+	return err.Error()
+}

@@ -1,0 +1,145 @@
+// The viewport's cameras: a perspective and an orthographic camera that
+// share one OrbitControls (left drag orbits, right drag pans, the wheel
+// zooms toward the cursor; Shift+left drag zooms, see setLeftButton), the
+// camera presets and the framing of a box.
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { Vec3 } from '../lib/types';
+import { distanceForHalfHeight, fitDistance, fitOrthoHalfHeight, halfHeightAt } from './math';
+
+/** Vertical field of view of the perspective camera (degrees). */
+export const FOV = 40;
+const FAR = 20000;
+
+export class CameraRig {
+  readonly persp = new THREE.PerspectiveCamera(FOV, 1, 0.25, FAR);
+  readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -FAR, FAR);
+  readonly controls: OrbitControls;
+  private aspect = 1;
+  /** Half of the orthographic frustum height at zoom 1. */
+  private orthoHalf = 32;
+
+  constructor(dom: HTMLElement) {
+    this.persp.position.set(40, 40, -40);
+    this.controls = new OrbitControls(this.persp, dom);
+    const c = this.controls;
+    c.enableDamping = false;
+    c.zoomToCursor = true;
+    c.screenSpacePanning = true;
+    c.minDistance = 0.5;
+    c.maxDistance = 8000;
+    c.minZoom = 0.02;
+    c.maxZoom = 400;
+    c.rotateSpeed = 0.8;
+    c.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.updateOrtho();
+  }
+
+  /** The camera in use. */
+  get camera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+    return this.orthographic ? this.ortho : this.persp;
+  }
+
+  get orthographic(): boolean {
+    return this.controls.object === this.ortho;
+  }
+
+  /** Left drag zooms (Shift held at the start) or orbits. */
+  setLeftButton(zoom: boolean): void {
+    this.controls.mouseButtons.LEFT = zoom ? THREE.MOUSE.DOLLY : THREE.MOUSE.ROTATE;
+  }
+
+  setSize(width: number, height: number): void {
+    this.aspect = Math.max(width, 1) / Math.max(height, 1);
+    this.persp.aspect = this.aspect;
+    this.persp.updateProjectionMatrix();
+    this.updateOrtho();
+  }
+
+  private updateOrtho(): void {
+    const h = this.orthoHalf;
+    this.ortho.left = -h * this.aspect;
+    this.ortho.right = h * this.aspect;
+    this.ortho.top = h;
+    this.ortho.bottom = -h;
+    this.ortho.updateProjectionMatrix();
+  }
+
+  /** The distance from the camera to the orbit target. */
+  distance(): number {
+    return this.camera.position.distanceTo(this.controls.target);
+  }
+
+  /** Unit vector from the target to the camera. */
+  direction(): Vec3 {
+    const d = this.camera.position.clone().sub(this.controls.target);
+    if (d.lengthSq() < 1e-12) return [0, 0, -1];
+    d.normalize();
+    return [d.x, d.y, d.z];
+  }
+
+  /**
+   * Half of the visible height at a world point (for screen-constant sizes):
+   * perspective at the point's depth, orthographic from the frustum and zoom.
+   */
+  halfHeightAt(point: THREE.Vector3): number {
+    if (this.orthographic) return this.orthoHalf / this.ortho.zoom;
+    const cam = this.persp;
+    const forward = new THREE.Vector3();
+    cam.getWorldDirection(forward);
+    const depth = Math.max(point.clone().sub(cam.position).dot(forward), 0.01);
+    return halfHeightAt(depth, cam.fov);
+  }
+
+  /** Looks at target from direction dir (target to camera) at distance. */
+  look(dir: Vec3, target: THREE.Vector3, distance: number): void {
+    const d = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
+    this.controls.target.copy(target);
+    for (const cam of [this.persp, this.ortho]) {
+      cam.position.copy(target).addScaledVector(d, distance);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(target);
+    }
+    this.controls.update();
+  }
+
+  /** Turns the camera to a direction around the current target, keeping the distance. */
+  turn(dir: Vec3): void {
+    this.look(dir, this.controls.target.clone(), this.distance());
+  }
+
+  /** Frames a box (its bounding sphere) from direction dir. */
+  frame(box: THREE.Box3, dir: Vec3 = this.direction()): void {
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const r = Math.max(sphere.radius, 1);
+    const dist = fitDistance(r, FOV, this.aspect);
+    this.orthoHalf = fitOrthoHalfHeight(r, this.aspect);
+    this.ortho.zoom = 1;
+    this.updateOrtho();
+    this.look(dir, sphere.center, dist);
+  }
+
+  /** Switches between perspective and orthographic, keeping the view's size at the target. */
+  toggleProjection(): void {
+    const target = this.controls.target.clone();
+    const dir = this.direction();
+    if (this.orthographic) {
+      const h = this.orthoHalf / this.ortho.zoom;
+      this.controls.object = this.persp;
+      this.look(dir, target, distanceForHalfHeight(h, FOV));
+    } else {
+      // Only the active camera follows the controls: measure before switching.
+      const dist = this.distance();
+      this.orthoHalf = halfHeightAt(dist, FOV);
+      this.ortho.zoom = 1;
+      this.updateOrtho();
+      this.controls.object = this.ortho;
+      this.look(dir, target, dist);
+    }
+  }
+
+  dispose(): void {
+    this.controls.dispose();
+  }
+}

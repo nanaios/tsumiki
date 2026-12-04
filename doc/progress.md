@@ -6,11 +6,12 @@
 
 ## 進め方の決まり
 
-- 実装は Claude Code のサブエージェントに分担させています。各エージェントは contract.md に従い、自分の担当フォルダだけを書き換えます。
+- 第3組までは Claude Code のサブエージェントに分担させました。各エージェントは contract.md に従い、自分の担当フォルダだけを書き換えます。
 - サブエージェントは同時に2つまで（多くても3つ）にします。仕事を小さく分け、1組が終わってから次の組に進みます。使用量を抑えるためです。
+- 第4組は、ユーザーの指示でサブエージェントを使わずに実装しました。次の組でどうするかは、始める前にユーザーに確かめます。
 - 1組が終わるたびに、`go vet`、`go test -race`、`svelte-check`、`vitest` を自分で回して確かめます。
 
-## 状態（2026-12-04）
+## 状態（2026-12-04、第4組のあと）
 
 | 部分 | 状態 |
 | --- | --- |
@@ -22,24 +23,22 @@
 | `internal/render`（PNG の描画） | 完成。テストあり |
 | `internal/export`（JSON の書き出し） | 完成。テストあり |
 | `internal/webui`（画面の埋め込み） | 完成 |
-| `internal/core`（操作の受付：ロック、履歴、イベント） | 雛形だけ（API と説明のみ） |
+| `internal/core`（操作の受付：ロック、履歴、イベント） | 完成。テストあり（`-race` で並行編集も確認） |
 | `internal/mcpserver`（MCP ツール6個と help） | 雛形だけ |
 | `internal/server`（HTTP、WebSocket、セキュリティ） | 雛形だけ |
 | `internal/relay`、`cmd/tsumiki`（中継役、CLI） | 雛形だけ |
 | `web/src` の画面の枠（レイアウト、アウトライナー、プロパティ、ロックの帯、ステータスバー、ショートカット、コピーと貼り付け、モデル一覧） | 完成。テストあり |
-| `web/src/viewport`（3D ビュー） | 途中。`math.ts`、`meshdata.ts`、`strings.ts` まで。`Viewport.svelte` は雛形 |
+| `web/src/viewport`（3D ビュー） | 完成。テストあり。サーバーなしの仮ページで、表示、選択、4つの編集ハンドル、描画、カメラを目で確かめた |
 | `web/src/uv` と `web/src/lib/paint.ts`（UV とテクスチャの画面、描画の道具） | 途中。`paint.ts` の描画処理とテストはある。`UVPanel.svelte` は雛形 |
 | プラグイン、CI、リリース、ビルドの手順、説明書 | 書いてある（動作は未確認） |
 
-2026-12-04 の確認：`go vet ./...` が通り、完成した7つのパッケージは `go test -race` が通ります。web は `svelte-check` でエラーが0件、`vitest` の273件が通ります。
+2026-12-04 の確認（第4組のあと）：`go vet ./...` が通り、完成した8つのパッケージ（model、workspace、bbmodel、ops、paint、render、export、core）は `go test -race` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の307件が通ります。
 
 ## 残りの作業
 
-1組ずつ、2つのサブエージェントで進めます。各エージェントへの指示の原文は、下の付録にあります。
+1組ずつ進めます。サブエージェントを使う場合の指示の原文は、下の付録にあります。
 
-1. **第4組**：`internal/core` と `web/src/viewport`
-   - core：contract.md の5と6（ロック、履歴、イベント、Manager）。依存するパッケージはすべてできています。
-   - viewport：contract.md の14。途中のファイルを活かして続きを書きます。
+1. **第4組**（済み、2026-12-04）：`internal/core` と `web/src/viewport`
 2. **第5組**：`internal/mcpserver` と `internal/server`
    - mcpserver：contract.md の7（ツールの入出力と help の文章）。
    - server：contract.md の11と12。WebSocket のメッセージは `web/src/lib/types.ts` のとおりにし、Host、Origin、トークンを確かめます。
@@ -62,19 +61,32 @@
 
 終わった担当から、これからの担当への申し送りです。
 
-- **export から core へ**：`JSONModel` は、変換が成功したあとで、補助ファイルごとに `Target.Exists` を1回ずつ呼びます。core の `ExportJSON` は、`Exists` を包んで true を返したパスを集めれば、スキップしたファイルの一覧になります。
 - **workspace から relay へ**：常駐プロセスが同じワークスペースのものかを確かめるときは、`==` ではなく `workspace.SamePath` を使います。`c:\` と `C:\` のような書き方の違いで、プロセスが2つ起動するのを防ぐためです。
 - **render から mcpserver へ**：`render.Normalize` で、既定値を埋めた Options が得られます。返答の1行目の「`[id] rendered <view> <size>px (<show>)`」に使います。知らない ID には INVALID_OP ではなく NOT_FOUND を返します。
-- **render から viewport へ**：下からの視点（bottom）は yaw 180、pitch -90 で、画像の上が南になります。エディタのカメラも同じ向きにします。
-- **画面の枠から viewport、uv へ**：`Editor.svelte` は、`Viewport` と `UVPanel` を props なしで置いています。
+- **画面の枠から uv へ**：`Editor.svelte` は、`UVPanel` を props なしで置いています（`Viewport` も同じ置き方で動いています）。
+- **core から server へ**：
+  - WebSocket の hello では `Document.SubscribeSnapshot(fn)` を使います。スナップショットと購読を同時に取るので、スナップショットのあとの変更のイベントだけが、抜けも重複もなく届きます。
+  - `Edit` などは、イベントを配り終えてから戻ります。購読の関数でクライアントの送信待ち行列に積めば、`update`（と `tex`）が `ack` より先に届きます。3D ビューはこの順番を前提に、ドラッグの結果を `ack` まで仮に表示し続けます。
+  - イベントは全購読者で共有します。`Doc`、`Patches`、`Full` は読むだけにします。
+  - ロックの期限が延びたとき（`Touch` を含む）にも `EventLock` を出します。エディタの残り秒数の表示がずれないようにするためです。
+  - 何も変わらなかった操作では、リビジョン、履歴、イベントは増えません。
+- **core から mcpserver へ**：
+  - `Document.Model()` は今のモデルを返します。モデルは書き換えずに丸ごと差し替えるので、ロックなしで `render` や `query` に使えます（受け取った側も書き換え禁止）。
+  - `Document.ExportJSONReport()` は、書いたファイルと飛ばしたファイルに加えて、書き出しの警告も返します。`Document.LoadWarnings()` は読み込み時の警告です。
+  - LOCK_LOST の要約は `ClaimLockLost` が返します（例：`While you did not hold the lock: rev 2 human: Move c1 (~ c1 torso …); rev 3 human: Paint t1 (5 px) (now rev 3)`）。呼び忘れても、`Edit`、`Paint`、`Undo`、`Redo`、`Acquire` が1回だけ LOCK_LOST を返します。
+  - `Info.Recent` は新しいものが最後です。info の `recent:` 行では逆順に並べます。
+  - `Manager.Start` はすぐ戻ります（裏で1秒ごとに `Tick`）。`Close` は2回呼んでも安全です。
+- **viewport から uv へ**：3D ビューの描画は `lib/paint.ts` の `paintBegin`、`paintMove`、`paintEnd`、`paintCancel`、`painting`、`brushOffset` だけを使います。名前や引数を変えないでください。
+- **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。
 - **契約からの小さな逸脱**（各パッケージのコメントにも書いてあります）：
   - ops：`mirror_copy` で y 軸か z 軸に沿って反転するときは、UV を幾何的に正しい向きに反転します。`set_model` は面ごとの UV を拡大縮小せず、UV がはみ出すと警告します。
   - bbmodel：書き出し先のパスがないテクスチャだけは、画素が失われないよう `source`（データ URL）で埋め込みます。
   - workspace：`init` のオプションで明示した値は、既存の設定を上書きします。ホームフォルダの `~/.tsumiki` はワークスペースとして扱いません。壊れた `workspaces.json` は `.broken` という名前に変えて退避し、作り直します。
+  - core：空の `ops` の `Edit` は INVALID_OP です。`Request` は Claude だけ、`ForceTake` は人間だけが使えます（ほかは INVALID_OP）。Windows と macOS では、`Get` は大文字と小文字だけが違う ID でも読み込み済みのモデルを返します（同じファイルを2つ開かないため）。Claude の `Edit` は、操作の検証より先にロックを取ります（失敗した呼び出しでもロックは残り、60秒で切れます）。
 
 ## 付録：残りの担当への指示（原文、英語）
 
-各担当のサブエージェントに渡す指示です。どれも、次の共通の前置きを前提にしています。
+各担当のサブエージェントに渡す指示です。第4組（core と viewport）の指示は、終わったので消しました（git の履歴に残っています）。どれも、次の共通の前置きを前提にしています。
 
 - contract.md の第0節の決まりに従う。
 - 担当外のファイルは触らず、雛形の API を変えず、依存を増やさない。
@@ -83,97 +95,6 @@
 - 前の作業が途中で止まった部分は、残っているファイルを読んで続きを書く。
 
 `<GOMODCACHE>` は `go env GOMODCACHE` が示すフォルダです。
-
-### core
-
-```text
-YOUR TASK: package internal/core — the operation desk: Manager and Document (contract sections 5 and 6 are the
-heart of your spec; also read sections 3, 4, 7, 11 to understand how mcpserver and server will call you). The
-stub internal/core/core.go is your API — implement every function with exactly these signatures. You OWN
-internal/core/**. The packages internal/{model,bbmodel,ops,paint,export,workspace} are implemented: read their
-code and tests and use them (bbmodel.Load/Save with the workspace as Paths and workspace.ModelPath/SidePath;
-ops.Apply; paint.Apply with Env{TexturePath: ws.TexturePath(kind, name), Exists: ws.Exists}; export.JSONModel).
-Requirements:
-- Concurrency: one state mutex per Document; Manager map guarded separately; loading a model once even under
-  concurrent Get calls; events delivered in order outside the state lock (e.g. an event mutex + queue);
-  subscribers must not block you. go test -race must pass with concurrent editors.
-- Transactions: Edit = lock check → ops.Apply on the current model → if Lines empty: no-op (no rev, no event)
-  → history entry (structure before/after + nothing for pixels) → commit → op log → EventUpdate (Doc, Touched,
-  no patches). Paint = lock check unless paint.ReadOnly → paint.Apply → history entry with rect patches computed
-  from the old/new images of each Changed rect (copy the before/after sub-images), full images for Replaced
-  textures and for textures removed → commit → EventUpdate with Patches (after pixels) and Full (PNG). Undo/Redo
-  restore structure + pixels exactly (test byte-exactness) and send EventUpdate with the restored rects/fulls.
-  Caps (200 entries, 256 MiB). Labels: given or generated.
-- Locks exactly as section 5 (auto-acquire, extend, label, expiry from ws.Config.Lock, human holder = any human
-  client, Request/RequestNote, ForceTake + one-shot LOCK_LOST with a summary of op log entries since the loss,
-  ClaimLockLost, Touch), Info, Snapshot (PNG-encode textures), Selection (drop unknown IDs), Log.
-- Manager: Get (load via bbmodel; NOT_FOUND when missing; validate the ID; mark access), Create (ID must be
-  "<kind>/<name>"-like or any valid ID; name from the last segment; kind defaults; create the file immediately
-  via Save; ALREADY_EXISTS), List (workspace.ListModels + loaded state), SubscribeList, Tick (expire locks
-  with EventLock; unload docs with no viewers, free lock and no access for unload_minutes: save if unsaved,
-  EventClosed, remove), SaveAll, Close, LastActivity, SetClock, Start (1 s ticker).
-- ExportJSON writes files via ws.Resolve (atomic) and returns written/skipped; entity → NOT_IMPLEMENTED.
-  SavedPaths returns the bbmodel and PNG paths (workspace-relative).
-Tests (go test -race ./internal/core/, temp workspace with TSUMIKI_HOME set to a temp dir): create/get/edit/paint/
-save/reload round trip; undo/redo of edits and paints (pixel-exact) and of create texture; history caps; all
-lock rules incl. expiry via SetClock+Tick, other Claude, human vs Claude, ForceTake → LOCK_LOST once with
-summary, Request; events order and content; unload after idle with save; concurrent Edit calls from several
-goroutines; Info content.
-```
-
-### viewport
-
-```text
-YOUR TASK: the 3D viewport (three.js, WebGL2). Contract section 14 (and 2 for geometry conventions); read
-web/src/lib/* first (editor.svelte.ts, types.ts, geometry.ts, textures.ts, boxuv.ts, paint.ts API).
-You OWN: web/src/viewport/** only (Viewport.svelte, plus any .ts modules, strings.ts, and *.test.ts).
-Viewport.svelte takes no props, fills its parent (position:absolute; inset:0), and reads/drives \`editor\`.
-Build:
-1. Renderer: THREE.WebGLRenderer (antialias, devicePixelRatio), ResizeObserver, render on demand (rAF only
-   while something changes or controls are moving), dispose everything on unmount, handle context loss.
-2. Scene: background matching the dark theme; ground grid (one line per block = 16 px, faint pixel subgrid
-   near the origin), axis hints (small colored X/Z lines at the origin), a 16x16x16 block outline for block/item
-   models; lights for Lambert shading (hemisphere + directional) — or MeshBasic with baked per-face shading.
-3. Model meshes built from editor.doc: hierarchy of Object3D pivots mirroring groups (group pivot at its origin,
-   relative to the parent group's origin, rotation in radians with order 'ZYX' — matches R = Rz*Ry*Rx), each cube
-   a pivot at cube.origin with its rotation and a BufferGeometry of 6 quads built with faceCorners /
-   faceUVCorners from lib/geometry.ts (inflate included); UV = (u / texture_size[0], v / texture_size[1]) with
-   DataTexture flipY=false (see the header of lib/textures.ts); disabled faces omitted; entity models use
-   textures[0] for every face; faces without texture use a neutral material. One material per texture
-   (THREE.DataTexture on TextureBuffer.data.data, NearestFilter, alphaTest 0.05 or transparent for alpha), with
-   needsUpdate when editor.texVersion changes. Rebuild efficiently on doc updates (keyed by ID; reuse when
-   unchanged). Respect visibility (effectiveVisible) and editor.isolated.
-4. Display modes editor.display: textured / solid (flat color per cube, shaded) / wireframe (edges only).
-   Selection outlines in --accent blue; Claude highlights (editor.isHighlighted) as orange (#ffb02e) outlines
-   that fade out (HIGHLIGHT_MS); hidden parts not drawn.
-5. Camera: PerspectiveCamera and OrthographicCamera, toggle (numpad 5 → editor.onViewCommand
-   'toggle_projection'), OrbitControls from three/examples/jsm (left rotate, right pan, wheel zoom, Shift+left
-   zoom), presets via editor.onViewCommand: initial (front-right above, framing the model), bottom, south
-   (camera at +Z), north (camera at -Z), east (+X), top, west (-X); focus_selection. Initial framing fits the
-   model's bounds.
-6. Selection: click (pointerdown/up without drag) raycasts cubes: select (editor.select), Ctrl/Cmd toggle,
-   Shift add, empty space clears. Hover highlight is a plus.
-7. Edit gizmos (mode 'edit', editor.canEdit, something selected): TransformControls from three/examples/jsm:
-   move (editTool 'move': translate; snap 1 px, Shift for 0.25 px): one cube → set from and origin moved by the
-   delta; a group or several parts → set with "move":[dx,dy,dz] for the ids; resize ('resize'): change size
-   along one axis by dragging (custom per-axis handles or TransformControls scale converted to size, anchored so
-   the opposite face stays put; integer snap, Shift 0.25); rotate ('rotate'): rotation of the selected group
-   (entity) or cube (block/item: single axis, 22.5 degree steps; entity cubes cannot rotate — show a toast
-   using your strings when tried); pivot ('pivot'): moves origin only. At drag start: if !(await
-   editor.acquireLock()) cancel; editor.touch() while dragging; at the end ONE editor.sendEdit([...], label).
-   The local preview may move the three.js objects but never mutate editor.doc. Escape cancels a drag.
-8. Paint mode (editor.mode 'paint'): pointer on the model raycasts the face, converts the hit to texture pixel
-   coordinates of the face's texture (from the intersection uv: x = floor(uv.x * width), y = floor(uv.y *
-   height) with the DataTexture convention) and calls paintBegin/paintMove/paintEnd from ../lib/paint
-   (button 2 = secondary color; Alt = eyedropper handled by paint.ts). Painting has priority over orbit when
-   the pointer starts on the model; on empty space the left drag orbits. Pixel grid overlay on textured faces
-   when editor.showGrid in paint mode is a plus. Disable painting when !editor.canEdit.
-9. Strings in web/src/viewport/strings.ts (ja/en, see contract section 14).
-Verify: cd web && npx svelte-check --tsconfig ./tsconfig.json (0 errors and no warnings in your files);
-write vitest tests for your pure functions (geometry building, pixel conversion, snapping) and run them with
-npx vitest run src/viewport. Do NOT run vite build. paint.ts is being written by another engineer: code
-against its exported API only.
-```
 
 ### mcpserver
 
