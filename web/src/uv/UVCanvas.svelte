@@ -605,7 +605,7 @@
   <div class="corner">
     <span class="zoom mono">{zoomPercent(view.zoom)}</span>
     <button type="button" class="icon-btn small" title={tr('view.fit')} aria-label={tr('view.fit')} onclick={fit}>
-      <Icon name="isolate" size={14} />
+      <Icon name="fit" size={14} />
     </button>
   </div>
   <div class="status">
@@ -665,5 +665,6 @@
   .hint {
     overflow: hidden;
     text-overflow: ellipsis;
+    font-size: var(--fs-sm);
   }
 </style>

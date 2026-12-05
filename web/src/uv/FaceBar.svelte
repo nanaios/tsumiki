@@ -121,7 +121,7 @@
     font-size: 12px;
   }
   .hint {
-    font-size: 11px;
+    font-size: var(--fs-sm);
     color: var(--text-dim);
   }
 </style>

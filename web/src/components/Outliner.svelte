@@ -312,7 +312,13 @@
 
   <div class="scroll">
     {#if doc && rows.length === 0}
-      <p class="empty">{t('outliner.empty')}</p>
+      <div class="empty">
+        <p class="empty-title">{t('outliner.empty')}</p>
+        <p>{t('outliner.emptyHint')}</p>
+        <button type="button" class="icon-text" disabled={!can} onclick={() => void actions.addCube()}>
+          <Icon name="cube" size={14} />{t('toolbar.addCube')}
+        </button>
+      </div>
     {/if}
     <div class="tree" role="tree" aria-label={t('outliner.tree')} aria-multiselectable="true" bind:this={tree}>
       {#each rows as row (row.id)}
@@ -434,8 +440,24 @@
     overflow: auto;
   }
   .empty {
-    margin: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-text);
     color: var(--text-dim);
+  }
+  .empty p {
+    margin: 0;
+  }
+  .empty .empty-title {
+    font-size: var(--fs-md);
+    color: var(--text);
+  }
+  .empty button {
+    min-height: var(--ctl-h);
   }
   .tree {
     flex: none;
@@ -546,7 +568,7 @@
   .id {
     flex: none;
     font-family: var(--mono);
-    font-size: 10px;
+    font-size: var(--fs-xs);
     color: var(--text-dim);
   }
   .eye {
@@ -554,8 +576,8 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 20px;
+    width: var(--ctl-h-sm);
+    height: 22px;
     padding: 0;
     border: none;
     background: none;

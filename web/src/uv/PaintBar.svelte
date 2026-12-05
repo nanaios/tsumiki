@@ -93,7 +93,7 @@
     {#if editor.paintTool === 'pen' || editor.paintTool === 'eraser'}
       <label class="brush" title={tr('tool.brushSize')}>
         <span class="sr-only">{tr('tool.brushSize')}</span>
-        <span class="dim" aria-hidden="true">⬛</span>
+        <span class="dim" aria-hidden="true"><Icon name="brush" size={14} /></span>
         <input
           type="number"
           min="1"
@@ -128,7 +128,9 @@
         title="{tr('color.opacity')} {Math.round((primary.alpha / 255) * 100)}%"
         oninput={(e) => setColor(1, primary.hex, e.currentTarget.valueAsNumber)}
       />
-      <button type="button" class="icon-btn small swap" title={tr('color.swap')} aria-label={tr('color.swap')} onclick={swap}>⇄</button>
+      <button type="button" class="icon-btn small" title={tr('color.swap')} aria-label={tr('color.swap')} onclick={swap}
+        ><Icon name="swap" size={14} /></button
+      >
       <label class="swatch" title={tr('color.secondary')}>
         <span class="sr-only">{tr('color.secondary')}</span>
         <span class="chip big" style:--c={cssColor(editor.color2)}></span>
@@ -224,8 +226,7 @@
   .brush {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: 10px;
+    gap: var(--sp-1);
   }
   .brush input {
     width: 52px;
@@ -273,9 +274,6 @@
   .alpha {
     width: 56px;
   }
-  .swap {
-    font-size: 13px;
-  }
   .palette {
     gap: 3px;
   }
@@ -290,7 +288,7 @@
     box-shadow: 0 0 0 1px var(--accent);
   }
   .small {
-    font-size: 11px;
+    font-size: var(--fs-sm);
     margin-right: 2px;
   }
   .name {

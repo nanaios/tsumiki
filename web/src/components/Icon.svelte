@@ -39,14 +39,22 @@
     keyboard: 'M1.5 4.5h13v7h-13zM4 7h.1M6.5 7h.1M9 7h.1M11.5 7h.1M5 9.5h6',
     cut: 'M6 10.6 12 2.5M10 10.6 4 2.5M3 12a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 0 0-3.6 0zM9.4 12a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 0 0-3.6 0z',
     paste: 'M5.5 3.5h-2v10h9v-10h-2M5.5 2.5h5v2h-5z',
-    sidebar: 'M2 3h12v10H2zM6 3v10',
     refresh: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3',
     back: 'M13.5 8h-11M6.5 4 2.5 8l4 4',
+    fit: 'M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5M5.5 5.5h5v5h-5z',
+    swap: 'M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13',
+    brush: 'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z',
+    'panel-left': 'M2 3h12v10H2zM6 3v10',
+    'panel-right': 'M2 3h12v10H2zM10 3v10',
+    panels: 'M2 3h12v10H2zM5.5 3v10M10.5 3v10',
   } as const;
 
   // Filled shapes drawn under the strokes.
   const FILLS: Partial<Record<keyof typeof STROKES, string>> = {
     dot: 'M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    brush: 'M8 5.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z',
+    'panel-left': 'M2.7 3.7H6v8.6H2.7z',
+    'panel-right': 'M10 3.7h3.3v8.6H10z',
   };
 
   export type IconName = keyof typeof STROKES | 'solid' | 'textured';

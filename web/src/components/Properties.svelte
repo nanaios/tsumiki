@@ -5,7 +5,7 @@
   // applies to every selected part that has the field (one `set` op). Nothing
   // selected: the model (name, kind, UV mode, UV space, textures).
   // Numbers commit on Enter or blur (see NumberField); everything is
-  // read-only while Claude holds the lock.
+  // read-only while Claude holds the lock (a marker in the header says so).
   import { editor } from '../lib/editor.svelte';
   import { t } from '../lib/i18n';
   import {
@@ -29,6 +29,7 @@
   } from '../lib/ops';
   import type { Doc, Vec3 } from '../lib/types';
   import { useActions } from './actions';
+  import Icon from './Icon.svelte';
   import NumberField from './NumberField.svelte';
   import TextField from './TextField.svelte';
 
@@ -185,14 +186,17 @@
 {/snippet}
 
 <div class="properties">
-  <div class="panel-head"><span>{t('prop.title')}</span></div>
+  <div class="panel-head">
+    <span>{t('prop.title')}</span>
+    <span class="grow"></span>
+    {#if doc && editor.lock.holder === 'claude'}
+      <span class="ro" title={t('prop.readOnly')}><Icon name="lock" size={12} />{t('prop.readOnlyShort')}</span>
+    {/if}
+  </div>
   <div class="body">
     {#if !doc}
       <p class="note">{t('status.loading')}</p>
     {:else}
-      {#if editor.lock.holder === 'claude'}
-        <p class="note readonly">{t('prop.readOnly')}</p>
-      {/if}
 
       {#if cube}
         <section>
@@ -207,7 +211,7 @@
           {@render vec('origin', t('prop.origin'), cube.origin, ro)}
           {#if entity}
             {@render vec('rotation', t('prop.rotation'), cube.rotation, true)}
-            <p class="note">{t('prop.entityCubeRotation')}</p>
+            <p class="note indent" title={t('prop.entityCubeRotation')}>{t('prop.entityCubeRotationShort')}</p>
           {:else}
             <div class="row">
               <span class="lbl" title={t('prop.rotation')}>{t('prop.rotation')}</span>
@@ -269,7 +273,7 @@
           </div>
           {@render vec('origin', t('prop.origin'), group.origin, ro)}
           {@render vec('rotation', t('prop.rotation'), group.rotation, ro || !entity)}
-          {#if !entity}<p class="note">{t('prop.blockGroupRotation')}</p>{/if}
+          {#if !entity}<p class="note indent" title={t('prop.blockGroupRotation')}>{t('prop.blockGroupRotationShort')}</p>{/if}
           {@render check(t('prop.visible'), group.visible, 'visible')}
         </section>
       {:else}
@@ -292,7 +296,7 @@
             <span class="value">{t(`uvMode.${doc.uv_mode}`)}</span>
           </div>
           <div class="row">
-            <span class="lbl" title={t('prop.textureSize')}>{t('prop.textureSize')}</span>
+            <span class="lbl" title={t('prop.textureSizeHint')}>{t('prop.textureSize')}</span>
             <div class="ctl three">
               <NumberField
                 value={doc.texture_size[0]}
@@ -349,6 +353,7 @@
 
 <style>
   .properties {
+    container: properties / inline-size;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -359,22 +364,22 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 4px 10px 10px;
+    padding: var(--sp-1) var(--sp-3) var(--sp-3);
   }
   section + section {
-    margin-top: 6px;
+    margin-top: var(--sp-2);
     border-top: 1px solid var(--border);
   }
   h3 {
     display: flex;
     align-items: baseline;
-    gap: 8px;
-    margin: 8px 0 6px;
-    font-size: 12px;
+    gap: var(--sp-2);
+    margin: var(--sp-2) 0 6px;
+    font-size: var(--fs-md);
     font-weight: 600;
   }
   h3 .mono {
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: normal;
   }
   .row {
@@ -382,13 +387,13 @@
     grid-template-columns: 96px minmax(0, 1fr);
     align-items: center;
     gap: 6px;
-    min-height: 26px;
+    min-height: 28px;
   }
   .lbl {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     color: var(--text-dim);
   }
   .ctl {
@@ -417,16 +422,22 @@
   }
   .note {
     margin: 2px 0 6px;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: var(--fs-sm);
+    line-height: var(--lh-text);
     color: var(--text-dim);
   }
-  .note.readonly {
-    margin-top: 6px;
-    padding: 4px 8px;
-    border-radius: var(--radius);
-    background: var(--claude-bg);
-    color: var(--text);
+  /* Under the controls of a row (past the label column). */
+  .note.indent {
+    margin-left: 102px;
+  }
+  /* A narrow right column (small window): a narrower label column. */
+  @container properties (max-width: 260px) {
+    .row {
+      grid-template-columns: 72px minmax(0, 1fr);
+    }
+    .note.indent {
+      margin-left: 78px;
+    }
   }
   .textures {
     display: flex;
@@ -436,8 +447,9 @@
   .texture {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
+    gap: var(--sp-2);
+    min-height: var(--ctl-h);
+    padding: 4px var(--sp-2);
     text-align: left;
     background: var(--bg-input);
   }

@@ -114,9 +114,7 @@
   .tex {
     min-width: 0;
     max-width: 60%;
-    font-size: 12px;
-    text-transform: none;
-    letter-spacing: normal;
+    font-size: var(--fs-sm);
     font-weight: normal;
   }
   .grow {
@@ -160,7 +158,7 @@
     top: 34px;
     margin: 0;
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: var(--fs-sm);
     border-radius: var(--radius);
     background: rgba(47, 48, 55, 0.92);
     color: var(--text-dim);

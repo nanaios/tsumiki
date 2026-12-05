@@ -10,4 +10,5 @@ Tsumiki の資料です（contract.md 以外は日本語）。
 | [decisions.md](decisions.md) | 設計の検討記録。比べた案と、その案に決めた理由。実装で決め直したことも含む |
 | [research.md](research.md) | 調査メモ。Claude Code の MCP の起動方法、Blockbench の既定のショートカット、.bbmodel の形式、Box UV の配置、Minecraft の JSON モデル、MCP の 2026-07-28 版 |
 | [contract.md](contract.md) | 実装の取り決め（英語）。操作の形式、MCP ツールの入出力、WebSocket の通信内容、パッケージの分担 |
+| [ui-guidelines.md](ui-guidelines.md) | 画面の設計の決まり。調べた設計の方法、デザイントークン、レイアウトの決まり、画面の点検の結果 |
 | [images/](images/) | 仕様書の図（システム構成、ロックの状態遷移、エディタ画面の配置） |

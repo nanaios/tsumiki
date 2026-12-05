@@ -103,10 +103,8 @@
   }
   h3 {
     margin: 8px 0 6px;
-    font-size: 11px;
+    font-size: var(--fs-sm);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--text-dim);
   }
   table {
@@ -134,7 +132,7 @@
   }
   .note {
     margin: 4px 0 0;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     color: var(--text-dim);
   }
 </style>

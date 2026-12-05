@@ -1,38 +1,12 @@
 // UI state of the editor shell that several components share: the inline
 // rename in the outliner, the collapsed outliner groups, the open dialog and
-// menus (keyboard shortcuts are off while they are open) and the panel sizes. Nothing here is part of the
-// model or sent to the server; the panel sizes are kept in localStorage.
+// menus (keyboard shortcuts are off while they are open) and the panel
+// layout (sizes and visibility, see layout.ts). Nothing here is part of the
+// model or sent to the server; the layout is kept in localStorage.
 
-/** Panel sizes of the editor layout. */
-export interface Layout {
-  /** Outliner width (px). */
-  left: number;
-  /** Width of the right column: properties + UV panel (px). */
-  right: number;
-  /** Share of the right column's height taken by the properties panel (0..1). */
-  split: number;
-}
+import { clampLayout, LAYOUT_DEFAULT, type Layout } from './layout';
 
-export const LAYOUT_DEFAULT: Layout = { left: 240, right: 320, split: 0.42 };
-export const LAYOUT_LIMITS: { [K in keyof Layout]: [number, number] } = {
-  left: [160, 560],
-  right: [240, 900],
-  split: [0.12, 0.88],
-};
 const LAYOUT_KEY = 'tsumiki.layout';
-
-/** Clamps every size of a layout to LAYOUT_LIMITS (unknown or broken values become the defaults). */
-export function clampLayout(l: Partial<Record<keyof Layout, unknown>>): Layout {
-  const out = { ...LAYOUT_DEFAULT };
-  for (const k of Object.keys(LAYOUT_DEFAULT) as (keyof Layout)[]) {
-    const v = l[k];
-    if (typeof v === 'number' && Number.isFinite(v)) {
-      const [lo, hi] = LAYOUT_LIMITS[k];
-      out[k] = Math.min(hi, Math.max(lo, v));
-    }
-  }
-  return out;
-}
 
 function loadLayout(): Layout {
   try {
@@ -72,7 +46,12 @@ class ShellUI {
     if (next.size !== this.collapsed.size || [...next].some((id) => !this.collapsed.has(id))) this.collapsed = next;
   }
 
-  /** Changes panel sizes (clamped) and remembers them. */
+  /** Changes one panel size (clamped) and remembers it. */
+  setSize(key: 'left' | 'right' | 'rightPaint' | 'split' | 'splitPaint', v: number): void {
+    this.setLayout({ [key]: v } as Partial<Layout>);
+  }
+
+  /** Changes panel sizes or visibility (clamped) and remembers them. */
   setLayout(patch: Partial<Layout>): void {
     this.layout = clampLayout({ ...this.layout, ...patch });
     try {

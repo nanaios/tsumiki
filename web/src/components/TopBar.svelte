@@ -1,8 +1,12 @@
 <script lang="ts">
-  // The top bar: model ID, the menu (save, export JSON, ...), the mode switch
-  // (edit | paint), the tools of the mode, adding parts (edit mode), the
-  // display mode, and undo / redo with the labels of the steps as tooltips.
+  // The top bar: model ID (with a dot while unsaved), the menu (save, export
+  // JSON, ...), the mode switch (edit | paint), the tools of the mode, adding
+  // parts (edit mode), the display mode and view toggles, undo / redo with
+  // the labels of the steps as tooltips, and the switches of the side panels.
   // Tools that change the model are disabled while Claude holds the lock.
+  // In a narrow window (the side pane of the Claude desktop app) the text
+  // labels hide and the bar wraps onto a second row instead of cutting the
+  // model ID or hiding tools.
   import { editor } from '../lib/editor.svelte';
   import { t } from '../lib/i18n';
   import { isMac, keyLabel } from '../lib/shortcuts';
@@ -11,6 +15,8 @@
   import Icon, { type IconName } from './Icon.svelte';
   import Menu, { type MenuEntry } from './Menu.svelte';
   import { listHref, ui } from './ui.svelte';
+
+  type Side = 'left' | 'right';
 
   const actions = useActions();
   const mac = isMac();
@@ -72,7 +78,7 @@
         { separator: true },
         {
           label: t('menu.sidebars'),
-          icon: 'sidebar',
+          icon: 'panels',
           keys: keyLabel('Ctrl+B', mac),
           run: () => (editor.sidebars = !editor.sidebars),
         },
@@ -81,6 +87,29 @@
         { label: t('menu.list'), icon: 'list', run: () => location.assign(listHref()) },
       ],
     };
+  }
+
+  /** Whether a side panel is on screen (Ctrl+B, editor.sidebars, hides both). */
+  function panelShown(side: Side): boolean {
+    return editor.sidebars && (side === 'left' ? ui.layout.showLeft : ui.layout.showRight);
+  }
+
+  // "Both hidden" is always editor.sidebars = false (with both flags on), so
+  // that Ctrl+B brings both back.
+  function togglePanel(side: Side): void {
+    const [mine, other] = side === 'left' ? (['showLeft', 'showRight'] as const) : (['showRight', 'showLeft'] as const);
+    if (panelShown(side)) {
+      if (ui.layout[other]) ui.setLayout({ [mine]: false });
+      else {
+        editor.sidebars = false;
+        ui.setLayout({ showLeft: true, showRight: true });
+      }
+    } else if (!editor.sidebars) {
+      editor.sidebars = true;
+      ui.setLayout({ showLeft: side === 'left', showRight: side === 'right' });
+    } else {
+      ui.setLayout({ [mine]: true });
+    }
   }
 
   function toggleIsolate(): void {
@@ -92,18 +121,25 @@
 
 <header class="topbar">
   <a class="icon-btn home" href={listHref()} aria-label={t('app.backToList')} title={t('app.backToList')}><Icon name="back" /></a>
-  <span class="model-id mono" title={t('toolbar.modelId')}>{editor.modelId}</span>
+  <span class="model" title="{t('toolbar.modelId')}: {editor.modelId}">
+    <span class="model-id mono">{editor.modelId}</span>
+    {#if editor.doc && !editor.saved}
+      <span class="unsaved" role="img" aria-label={t('status.unsaved')} title={t('status.unsaved')}></span>
+    {/if}
+  </span>
 
   <button
     type="button"
-    class="menu-button"
+    class="menu-button icon-text"
     bind:this={menuButton}
     aria-haspopup="menu"
     aria-expanded={menu !== null}
+    aria-label={t('menu.open')}
+    title={t('menu.open')}
     onclick={toggleMenu}
   >
     <Icon name="menu" />
-    <span>{t('menu.open')}</span>
+    <span class="label">{t('menu.open')}</span>
   </button>
 
   <span class="divider" aria-hidden="true"></span>
@@ -146,19 +182,27 @@
 
   {#if editor.mode === 'edit'}
     <span class="divider" aria-hidden="true"></span>
-    <button type="button" class="add" title={t('toolbar.addCube')} disabled={!can} onclick={() => void actions.addCube()}>
+    <button
+      type="button"
+      class="add icon-text"
+      aria-label={t('toolbar.addCube')}
+      title={t('toolbar.addCube')}
+      disabled={!can}
+      onclick={() => void actions.addCube()}
+    >
       <Icon name="cube" />
-      <span>{t('toolbar.addCube')}</span>
+      <span class="label">{t('toolbar.addCube')}</span>
     </button>
     <button
       type="button"
-      class="add"
+      class="add icon-text"
+      aria-label={t('toolbar.addGroup')}
       title={withKey(t('toolbar.addGroup'), 'Ctrl+G')}
       disabled={!can}
       onclick={() => void actions.addGroup()}
     >
       <Icon name="folder" />
-      <span>{t('ctx.addGroup')}</span>
+      <span class="label">{t('ctx.addGroup')}</span>
     </button>
   {/if}
 
@@ -175,6 +219,9 @@
         onclick={() => (editor.display = d.mode)}><Icon name={d.icon} /></button
       >
     {/each}
+  </div>
+
+  <div class="group" role="group" aria-label={t('toolbar.view')}>
     <button
       type="button"
       class="icon-btn"
@@ -213,6 +260,27 @@
       onclick={() => void actions.redo()}><Icon name="redo" /></button
     >
   </div>
+
+  <span class="divider" aria-hidden="true"></span>
+
+  <div class="group" role="group" aria-label={t('toolbar.panels')}>
+    <button
+      type="button"
+      class="icon-btn"
+      aria-label={t('toolbar.toggleLeft')}
+      title={t('toolbar.toggleLeft')}
+      aria-pressed={panelShown('left')}
+      onclick={() => togglePanel('left')}><Icon name="panel-left" /></button
+    >
+    <button
+      type="button"
+      class="icon-btn"
+      aria-label={t('toolbar.toggleRight')}
+      title={t('toolbar.toggleRight')}
+      aria-pressed={panelShown('right')}
+      onclick={() => togglePanel('right')}><Icon name="panel-right" /></button
+    >
+  </div>
 </header>
 
 {#if menu}
@@ -221,35 +289,46 @@
 
 <style>
   .topbar {
+    container: topbar / inline-size;
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    height: 40px;
-    padding: 0 8px;
+    gap: var(--sp-1) 6px;
+    min-height: 40px;
+    padding: 6px var(--sp-2);
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border);
     white-space: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
   }
   .home {
     color: var(--text-dim);
   }
-  .model-id {
+  .model {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     max-width: 260px;
+  }
+  .model-id {
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-weight: 600;
+  }
+  /* Unsaved changes (the status bar says it in words). */
+  .unsaved {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
   }
   .menu-button,
   .add {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 28px;
+    height: var(--ctl-h);
   }
   .divider {
     flex: none;
@@ -263,7 +342,7 @@
     flex: none;
   }
   .seg button {
-    height: 28px;
+    height: var(--ctl-h);
     padding: 0 12px;
     border-radius: 0;
   }
@@ -276,6 +355,7 @@
   }
   .seg button[aria-pressed='true'] {
     position: relative;
+    color: var(--on-accent);
     background: var(--accent-2);
     border-color: var(--accent);
   }
@@ -283,10 +363,30 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 1px;
+    gap: 2px;
   }
   .grow {
     flex: 1;
-    min-width: 8px;
+    min-width: var(--sp-2);
+  }
+  /* Narrow: icon-only buttons (the names stay in the tooltips and for screen readers). */
+  @container topbar (max-width: 1100px) {
+    .label {
+      display: none;
+    }
+    .menu-button,
+    .add {
+      width: var(--ctl-h);
+      padding: 0;
+      justify-content: center;
+    }
+  }
+  @container topbar (max-width: 640px) {
+    .model {
+      max-width: 140px;
+    }
+    .divider {
+      display: none;
+    }
   }
 </style>

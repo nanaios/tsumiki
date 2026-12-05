@@ -156,6 +156,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
+    min-height: 28px;
     padding: 4px 8px;
     border: 1px solid transparent;
     border-radius: 3px;
@@ -165,6 +166,7 @@
   }
   button:hover:not(:disabled),
   button:focus-visible {
+    color: var(--on-accent);
     background: var(--accent-2);
     border-color: transparent;
     outline: none;
@@ -177,8 +179,8 @@
   }
   button.danger:hover:not(:disabled),
   button.danger:focus-visible {
-    background: var(--danger);
-    color: var(--text);
+    background: var(--danger-bg-hover);
+    color: var(--on-accent);
   }
   .icon {
     display: flex;
@@ -195,8 +197,12 @@
   }
   .keys {
     color: var(--text-dim);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     padding-left: 16px;
+  }
+  button:hover:not(:disabled) .keys,
+  button:focus-visible .keys {
+    color: inherit;
   }
   .sep {
     height: 1px;

@@ -121,7 +121,7 @@
     align-items: center;
     min-width: 0;
     background: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius);
   }
   .num:focus-within {
@@ -134,12 +134,12 @@
     flex: none;
     width: 14px;
     padding-left: 4px;
-    font-size: 10px;
+    font-size: var(--fs-xs);
     font-weight: 700;
     color: var(--text-dim);
     user-select: none;
   }
-  input {
+  .num input {
     flex: 1;
     min-width: 0;
     width: 100%;
@@ -147,13 +147,13 @@
     border: none;
     background: transparent;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     text-align: right;
   }
-  input:focus-visible {
+  .num input:focus-visible {
     outline: none;
   }
-  input:disabled {
+  .num input:disabled {
     opacity: 1;
   }
 </style>

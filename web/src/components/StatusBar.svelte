@@ -41,7 +41,7 @@
     padding: 0 6px 0 12px;
     background: var(--bg-panel);
     border-top: 1px solid var(--border);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     white-space: nowrap;
   }
   .item {

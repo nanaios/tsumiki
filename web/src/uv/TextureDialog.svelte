@@ -179,7 +179,7 @@
   .error {
     min-height: 16px;
     margin: 2px 0 0 118px;
-    font-size: 11px;
+    font-size: var(--fs-sm);
     color: var(--danger);
   }
   fieldset {
@@ -194,6 +194,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
 </style>

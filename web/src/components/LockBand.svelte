@@ -64,6 +64,9 @@
     background: var(--human-bg);
     box-shadow: inset 3px 0 0 var(--human);
   }
+  .band.free {
+    color: var(--text-dim);
+  }
   .band.offline {
     color: var(--warn);
   }

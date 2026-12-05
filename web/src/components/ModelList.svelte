@@ -112,15 +112,17 @@
                 <td><a class="mono" href={modelHref(m.id)} title={t('list.openTitle', { id: m.id })}>{m.id}</a></td>
                 <td>{m.name}</td>
                 <td>{t(`kind.${m.kind}`)}</td>
-                <td class="state">
-                  {#if m.lock === 'claude'}
-                    <span class="badge claude">{t('list.lock.claude')}</span>
-                  {:else if m.lock === 'human'}
-                    <span class="badge human">{t('list.lock.human')}</span>
-                  {/if}
-                  {#if !m.saved}<span class="badge unsaved">{t('list.unsaved')}</span>{/if}
-                  {#if m.viewers > 0}<span class="badge">{t('list.viewers', { n: m.viewers })}</span>{/if}
-                  {#if m.loaded}<span class="badge">{t('list.loaded')}</span>{/if}
+                <td>
+                  <div class="state">
+                    {#if m.lock === 'claude'}
+                      <span class="badge claude">{t('list.lock.claude')}</span>
+                    {:else if m.lock === 'human'}
+                      <span class="badge human">{t('list.lock.human')}</span>
+                    {/if}
+                    {#if !m.saved}<span class="badge unsaved">{t('list.unsaved')}</span>{/if}
+                    {#if m.viewers > 0}<span class="badge">{t('list.viewers', { n: m.viewers })}</span>{/if}
+                    {#if m.loaded}<span class="badge">{t('list.loaded')}</span>{/if}
+                  </div>
                 </td>
               </tr>
             {/each}
@@ -232,12 +234,12 @@
   }
   h1 {
     margin: 0;
-    font-size: 22px;
+    font-size: var(--fs-xl);
   }
   .conn {
     padding: 1px 10px;
     border-radius: 10px;
-    font-size: 11px;
+    font-size: var(--fs-sm);
     background: var(--free-bg);
     color: var(--text-dim);
   }
@@ -261,7 +263,7 @@
   }
   h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--fs-lg);
   }
   .grow {
     flex: 1;
@@ -272,7 +274,7 @@
   }
   .models th {
     padding: 4px 10px;
-    font-size: 11px;
+    font-size: var(--fs-sm);
     font-weight: 600;
     text-align: left;
     color: var(--text-dim);
@@ -294,7 +296,7 @@
     padding: 0 7px;
     border-radius: 9px;
     border: 1px solid var(--border);
-    font-size: 11px;
+    font-size: var(--fs-sm);
     line-height: 18px;
     color: var(--text-dim);
   }
@@ -338,7 +340,8 @@
   }
   .help {
     margin: 3px 0 6px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
+    line-height: var(--lh-text);
     color: var(--text-dim);
   }
   .help.error {
@@ -349,7 +352,7 @@
   }
   .foot {
     padding: 12px 24px 16px;
-    font-size: 11px;
+    font-size: var(--fs-sm);
     text-align: center;
     color: var(--text-dim);
   }

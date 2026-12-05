@@ -21,14 +21,16 @@
   import StatusBar from './StatusBar.svelte';
   import Toasts from './Toasts.svelte';
   import TopBar from './TopBar.svelte';
-  import { LAYOUT_LIMITS, listHref, ui } from './ui.svelte';
+  import { fitPanels, LAYOUT_LIMITS, modeKeys } from './layout';
+  import { listHref, ui } from './ui.svelte';
 
   let { modelId }: { modelId: string } = $props();
 
   const actions = createActions(editor, {
     startRename(id: string): void {
-      // F2 with hidden sidebars or a collapsed group: show the row first.
+      // F2 with a hidden outliner or a collapsed group: show the row first.
       editor.sidebars = true;
+      if (!ui.layout.showLeft) ui.setLayout({ showLeft: true });
       const doc = editor.doc;
       if (doc) ui.setCollapsed(ancestorsOf(doc, id), false);
       ui.renaming = id;
@@ -64,8 +66,22 @@
     };
   });
 
-  /** Height of the right column (to turn pointer pixels into the properties/UV split). */
+  /** Width of the row with the panels, and height of the right column (to turn pointer pixels into the split). */
+  let mainWidth = $state(0);
   let rightHeight = $state(0);
+
+  // Each side panel can be hidden on its own; Ctrl+B (editor.sidebars) hides both.
+  const showLeft = $derived(editor.sidebars && ui.layout.showLeft);
+  const showRight = $derived(editor.sidebars && ui.layout.showRight);
+  // The right column keeps its own width and split per mode (painting wants a large UV panel).
+  const keys = $derived(modeKeys(editor.mode));
+  const split = $derived(ui.layout[keys.split]);
+  // Squeezed in a narrow window so that the 3D view keeps its share. Before
+  // the first measure the row is as wide as the window, so that the first
+  // layout (and the camera framed on it) is already the right one.
+  const widths = $derived(
+    fitPanels(mainWidth > 0 ? mainWidth : window.innerWidth, showLeft ? ui.layout.left : null, showRight ? ui.layout[keys.right] : null),
+  );
 
   // "Connecting" only for the first connection; a dropped one keeps saying "reconnecting" between attempts.
   const overlay = $derived(
@@ -94,16 +110,16 @@
   <div class="editor">
     <TopBar />
     <LockBand />
-    <div class="main">
-      {#if editor.sidebars}
-        <aside class="left" style:flex-basis="{ui.layout.left}px">
+    <div class="main" bind:clientWidth={mainWidth}>
+      {#if showLeft}
+        <aside class="left" style:width="{widths.left}px">
           <Outliner />
         </aside>
         <Splitter
           orientation="vertical"
           label={t('layout.resizeLeft')}
-          value={ui.layout.left}
-          min={LAYOUT_LIMITS.left[0]}
+          value={widths.left}
+          min={Math.min(widths.left, LAYOUT_LIMITS.left[0])}
           max={LAYOUT_LIMITS.left[1]}
           perPixel={1}
           step={16}
@@ -113,21 +129,21 @@
       <div class="center">
         <Viewport />
       </div>
-      {#if editor.sidebars}
+      {#if showRight}
         <Splitter
           orientation="vertical"
           label={t('layout.resizeRight')}
-          value={ui.layout.right}
-          min={LAYOUT_LIMITS.right[0]}
-          max={LAYOUT_LIMITS.right[1]}
+          value={widths.right}
+          min={Math.min(widths.right, LAYOUT_LIMITS[keys.right][0])}
+          max={LAYOUT_LIMITS[keys.right][1]}
           perPixel={-1}
           step={16}
-          onchange={(v) => ui.setLayout({ right: v })}
+          onchange={(v) => ui.setSize(keys.right, v)}
         />
         <aside
           class="right"
-          style:flex-basis="{ui.layout.right}px"
-          style:grid-template-rows="minmax(0, {ui.layout.split}fr) auto minmax(0, {1 - ui.layout.split}fr)"
+          style:width="{widths.right}px"
+          style:grid-template-rows="minmax(0, {split}fr) auto minmax(0, {1 - split}fr)"
           bind:clientHeight={rightHeight}
         >
           <div class="pane">
@@ -136,12 +152,12 @@
           <Splitter
             orientation="horizontal"
             label={t('layout.resizeSplit')}
-            value={ui.layout.split}
-            min={LAYOUT_LIMITS.split[0]}
-            max={LAYOUT_LIMITS.split[1]}
+            value={split}
+            min={LAYOUT_LIMITS[keys.split][0]}
+            max={LAYOUT_LIMITS[keys.split][1]}
             perPixel={1 / Math.max(1, rightHeight)}
             step={0.03}
-            onchange={(v) => ui.setLayout({ split: v })}
+            onchange={(v) => ui.setSize(keys.split, v)}
           />
           <div class="pane">
             <UVPanel />
@@ -184,16 +200,13 @@
   }
   .left,
   .right {
-    flex-grow: 0;
-    flex-shrink: 1;
-    min-width: 150px;
+    flex: none;
     min-height: 0;
     overflow: hidden;
   }
   .right {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    min-width: 200px;
     background: var(--bg-panel);
   }
   .pane {
@@ -204,7 +217,7 @@
   .center {
     position: relative;
     flex: 1 1 0;
-    min-width: 160px;
+    min-width: 0;
     min-height: 0;
     overflow: hidden;
     background: var(--bg);
@@ -254,10 +267,10 @@
   }
   .not-found h1 {
     margin: 0 0 12px;
-    font-size: 22px;
+    font-size: var(--fs-xl);
   }
   .small {
     margin-top: 40px;
-    font-size: 11px;
+    font-size: var(--fs-sm);
   }
 </style>
