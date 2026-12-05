@@ -1,0 +1,300 @@
+/*
+ * Global styles and design tokens (dark theme, Blockbench-like layout).
+ * doc/ui-guidelines.md explains the tokens and the rules behind them; use
+ * the tokens instead of new literal values in the components.
+ */
+:root {
+  /* Surfaces: higher layers are lighter (no pure black, no shadows needed). */
+  --bg: #1e1f24; /* app background, 3D view */
+  --bg-panel: #27282e; /* panels and bars */
+  --bg-panel-2: #2f3037; /* raised: buttons, menus, dialogs, toasts */
+  --bg-input: #1a1b1f; /* text and number fields */
+  --hover-bg: #34363e;
+  --select-bg: #2c4a75; /* selected rows (text 7:1) */
+  --free-bg: #303238;
+  /* Lines: --border separates panels and rows; --border-control outlines
+     the fields (3:1 against the panels, WCAG 1.4.11). */
+  --border: #3b3d45;
+  --border-control: #70737e;
+  /* Text: both levels keep 4.5:1 on every surface above (WCAG 1.4.3). */
+  --text: #e3e4e8;
+  --text-dim: #a3a6af;
+  /* Roles. Colors stay muted on the dark surfaces; filled accents carry white text (5.6:1). */
+  --accent: #3e90ff; /* focus ring, pressed borders, links */
+  --accent-2: #2864c8; /* filled buttons, pressed toggles, menu hover */
+  --accent-2-hover: #3172dc;
+  --on-accent: #ffffff;
+  --claude: #3e90ff;
+  --claude-bg: #1f3554;
+  --human: #3fb96b;
+  --human-bg: #1f4030;
+  --danger: #f47067; /* 5.1:1 on the panels */
+  --danger-bg: #5a2421;
+  --danger-bg-hover: #7a2d29;
+  --warn: #d29922;
+  --highlight: #ffb02e; /* parts Claude changed a moment ago */
+  --highlight-bg: rgba(255, 176, 46, 0.16);
+  --axis-x: #e5534b;
+  --axis-y: #57ab5a;
+  --axis-z: #4a8fe0;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+
+  /* Type: 12px is the smallest size for Japanese text; 11px only for
+     monospaced IDs, numbers and key caps. */
+  --font: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 22px;
+  --lh-ui: 1.35; /* one-line controls */
+  --lh-text: 1.6; /* sentences (at least 1.5 for Japanese) */
+
+  /* Spacing on a 4px grid (2px only inside dense controls). */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+
+  /* Sizes: two control heights; 24px is also the smallest pointer target (WCAG 2.5.8). */
+  --ctl-h: 28px;
+  --ctl-h-sm: 24px;
+  --radius: 4px;
+  --radius-lg: 6px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  line-height: var(--lh-ui);
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.primary {
+  color: var(--on-accent);
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-2-hover);
+  border-color: var(--accent);
+}
+
+/* Text-like fields (not checkboxes, sliders or color wells). */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-input);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  padding: 2px 6px;
+}
+
+input:disabled,
+select:disabled {
+  opacity: 0.5;
+}
+
+input[type='checkbox'],
+input[type='range'] {
+  accent-color: var(--accent);
+}
+
+a {
+  color: var(--accent);
+}
+
+button.danger {
+  color: var(--on-accent);
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--danger-bg-hover);
+  border-color: var(--danger);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 5px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  text-align: center;
+  color: var(--text);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4c55 transparent;
+}
+
+/* ---- shared pieces of the editor shell ---- */
+
+.dim {
+  color: var(--text-dim);
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+/* Square icon buttons (toolbars, panel headers). */
+.icon-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--hover-bg);
+  border-color: var(--border);
+}
+
+.icon-btn[aria-pressed='true'] {
+  background: var(--select-bg);
+  border-color: var(--accent);
+}
+
+.icon-btn.small {
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+}
+
+/* Buttons with an icon and a text. */
+.icon-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Panel title rows (outliner, properties, UV panel). */
+.panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.panel-head .grow {
+  flex: 1;
+}
+
+/* A small read-only marker in a panel header (Claude holds the lock). */
+.panel-head .ro {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 1px var(--sp-2);
+  font-weight: normal;
+  color: var(--text);
+  background: var(--claude-bg);
+  border-radius: 10px;
+}
+
+/* Modal dialogs (native <dialog>). */
+dialog.dialog {
+  color: var(--text);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 18px 20px 16px;
+  max-width: min(460px, calc(100vw - 32px));
+  line-height: var(--lh-text);
+}
+
+dialog.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+dialog.dialog h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-ui);
+}
+
+dialog.dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: 18px;
+}
+
+dialog.dialog .buttons button {
+  min-width: 88px;
+  min-height: var(--ctl-h);
+  padding: 4px 12px;
+}

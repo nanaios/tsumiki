@@ -104,3 +104,74 @@ Blockbench には既定のキーをまとめた一覧のファイルがない。
 
 - [Blockbench Overview & Tips](https://www.blockbench.net/wiki/guides/blockbench-overview-tips)：キー割り当てを作業効率化の手段として紹介しているが、既定キーの一覧はない。
 - [Blockbench Wiki](https://www.blockbench.net/wiki/)：キー割り当てのページはなかった。
+
+## 2 の追記：追加の調査（2026-12-03、実装の前）
+
+見つからなかったキーを、別のファイルで探し直しました。どれも原文で確かめています。
+
+| 操作 | キー | 出典 |
+| --- | --- | --- |
+| 保存（`export_over`、上書き保存） | Ctrl+S | [io.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/io/io.js) |
+| グループの追加（`add_group`） | Ctrl+G | [group.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/types/group.js) |
+| 選んだ要素をグループにまとめる | Ctrl+Shift+G | 同上 |
+| キューブの追加（`add_cube`） | なし | [cube.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/types/cube.js) |
+| 編集モード | なし | [edit.ts](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/modeling/edit.ts)、[modes.ts](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/modes.ts) |
+| 描画モード | なし | [painter.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/texturing/painter.js) |
+| 塗りつぶし（`fill_tool`） | なし | 同上 |
+| スポイト（`color_picker`） | なし（Alt を押している間の一時的な切り替えとして表示される） | 同上、[actions.ts](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/interface/actions.ts) |
+| 選択したもの以外を隠す（`hide_everything_except_selection`） | I | [outliner.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/outliner.js) |
+
+- 表示/非表示の切替（`toggle_visibility`）と、プロジェクトとしての保存（`save_project`、`save_project_as`）は、参照はあるものの定義を見つけられませんでした。
+- ペン B、消しゴム E、図形 U、範囲選択 M、描画用グリッド G は、painter.js の原文でも確かめました。
+
+## 3. .bbmodel の形式
+
+**結論：Blockbench の現行の形式は 5.0。グループの本体はトップレベルの `groups` 配列に、階層は `outliner` に書く。4.x 以前の形式も読めるようにする。**
+
+出典（すべて master ブランチの原文）：[bbmodel.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/formats/bbmodel.js)、[cube.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/types/cube.js)、[group.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/types/group.js)、[outliner.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/outliner.js)、[face.ts](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/abstract/face.ts)、[textures.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/texturing/textures.js)、[project.ts](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/io/project.ts)、[java_block.ts](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/formats/java/java_block.ts)、[modded_entity.ts](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/formats/java/modded_entity.ts)。長いファイルは一部だけを原文で読みました。
+
+- `meta` には `format_version`（"5.0"）、`model_format`（Modded Entity は `modded_entity`、Java のブロックとアイテムは `java_block`）、`box_uv` が入る。トップレベルには `name`、`resolution`（UV の広さ）、`elements`、`groups`、`outliner`、`textures` が入り、必要なときだけ `animations` や `display` なども入る。
+- `groups` にはグループの名前、`origin`、`rotation`、`uuid` などがすべて入り、`children` は空。`outliner` のグループは `uuid`、`isOpen`、`children` だけで、要素は uuid の文字列で並ぶ。読み込み側は、`outliner` のグループが `name` を持っていれば、その値で作るか上書きする（4.x の形式）。
+- キューブは `from`、`to`、`origin`、`faces` などを持ち、`rotation`、`inflate`、`uv_offset`、`mirror_uv`、`visibility` は既定値でないときだけ書かれる。Box UV のキューブにも面ごとの `uv` が書かれる。
+- 面の `texture` は `textures` の中の番号。`null` は面がないこと、書かれていないときはテクスチャなしを表す。色付けの番号は `tint` という名前で、既定は -1。
+- テクスチャは、`relative_path`（.bbmodel のフォルダからの相対パス）、`path`（絶対パス）、`source`（データ URL）の順に読み込まれる。
+- Modded Entity は Box UV 固定で、テクスチャは1枚（`single_texture`）、キューブは回転できない。Box UV の大きさは小数のまま使う（`box_uv_float_size`）。
+
+## 4. Box UV の配置
+
+**結論：UV の位置 (u, v) とキューブの大きさ (W, H, D) から、6面の位置が次のように決まる。**
+
+出典：[cube.js](https://raw.githubusercontent.com/JannisX11/blockbench/master/js/outliner/types/cube.js)（原文）
+
+| 面 | [x1, y1, x2, y2] | 向き |
+| --- | --- | --- |
+| east | [u, v+D, u+D, v+D+H] | そのまま |
+| north | [u+D, v+D, u+D+W, v+D+H] | そのまま |
+| west | [u+D+W, v+D, u+2D+W, v+D+H] | そのまま |
+| south | [u+2D+W, v+D, u+2D+2W, v+D+H] | そのまま |
+| up | [u+D+W, v+D, u+D, v] | 縦横とも反転 |
+| down | [u+D+2W, v, u+D+W, v+D] | 横だけ反転 |
+
+- `mirror_uv` のときは、すべての面を横に反転し、east と west の位置を入れ替える。
+- 使う広さは (2D+2W) × (D+H)。`inflate` は UV の大きさに影響しない。
+
+## 5. Minecraft 1.21 系の JSON モデル
+
+**結論：要素の座標は -16〜32、面の UV は 0〜16。回転の制限は 1.21.6 で角度、1.21.11 で軸についてゆるくなった。アイテムは 1.21.4 から `items/` の定義ファイルで選ばれる。**
+
+出典：[Tutorial:Models](https://minecraft.wiki/w/Tutorial:Models)、[Model](https://minecraft.wiki/w/Model)、[Items model definition](https://minecraft.wiki/w/Items_model_definition)（Minecraft Wiki。一部は要約を通して読んだ）
+
+- 要素の回転は `origin`、`axis`、`angle`、`rescale`。1.21.5 までは -45〜45 度の 22.5 度刻みで1軸だけ。1.21.6 で角度の制限がなくなり、1.21.11 で複数の軸で回せるようになった。
+- 面は `uv`、`texture`（`#名前`）、`cullface`、`rotation`（0、90、180、270）、`tintindex` を持つ。書かれていない面は描かれない。
+- `texture_size` はバニラでは使われない（Blockbench 用の項目）。
+- 1.21.4 から、アイテムのモデルは `assets/<名前空間>/items/<名前>.json`（`{"model": {"type": "minecraft:model", "model": "<名前空間>:item/<名前>"}}`）で選ばれる。それより前は `models/item/<名前>.json` が直接使われる。
+
+## 6. MCP の 2026-07-28 版とセッション
+
+**結論：2026-07-28 版の MCP にはセッションがない。接続ごとの状態は、中継役が付けるヘッダーで区別する。**
+
+出典：公式 Go SDK v1.9.0 の [docs/protocol.md](https://github.com/modelcontextprotocol/go-sdk/blob/main/docs/protocol.md) とソース（`mcp/streamable.go`、`mcp/shared.go`）
+
+- 2026-07-28 版では `initialize` の手順がなく、要求ごとに版とクライアントの情報を `_meta` に入れて送る。Streamable HTTP がこの版を受け付けるのは、セッションを持たない設定（`Stateless`）のときだけ。
+- SDK は 2024-11-05 から 2026-07-28 までの版を扱える。ツールの処理からは、HTTP のヘッダー（`RequestExtra.Header`）とセッション ID が読める。
+- SDK の Streamable HTTP は、localhost で待ち受けるとき、Host が localhost でない要求を自動で拒否する（DNS リバインディング対策）。

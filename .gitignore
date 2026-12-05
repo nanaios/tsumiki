@@ -23,6 +23,8 @@ go.work.sum
 node_modules/
 .svelte-kit/
 web/dist/
+# Vite builds the editor straight into the Go embed folder.
+/internal/webui/ui/dist/
 web/build/
 .vite/
 npm-debug.log*

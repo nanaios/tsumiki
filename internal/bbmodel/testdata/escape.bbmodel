@@ -1,0 +1,24 @@
+{
+	"meta": {"format_version": "5.0", "model_format": "java_block", "box_uv": false},
+	"name": "escape",
+	"resolution": {"width": 16, "height": 16},
+	"elements": [],
+	"groups": [],
+	"outliner": [],
+	"textures": [
+		{
+			"name": "outside",
+			"relative_path": "../../outside.png",
+			"path": "C:/outside/outside.png",
+			"uuid": "dddddddd-0000-4000-8000-000000000041",
+			"source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAH0lEQVR4nAASAO3/BA4aZP8oAAD/BAAoAP8AAAD/AwAp6gThGJsKPgAAAABJRU5ErkJggg=="
+		},
+		{
+			"name": "gone",
+			"relative_path": "../../../../secret.png",
+			"width": 8,
+			"height": 8,
+			"uuid": "dddddddd-0000-4000-8000-000000000042"
+		}
+	]
+}
