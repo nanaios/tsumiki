@@ -1,11 +1,12 @@
 // The viewport's cameras: a perspective and an orthographic camera that
 // share one OrbitControls (left drag orbits, right drag pans, the wheel
 // zooms toward the cursor; Shift+left drag zooms, see setLeftButton), the
-// camera presets and the framing of a box.
+// camera presets, the framing of a box, and the views of follow.ts.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Vec3 } from '../lib/types';
+import type { CamView, Lens } from './follow';
 import { distanceForHalfHeight, fitDistance, fitOrthoHalfHeight, halfHeightAt } from './math';
 
 /** Vertical field of view of the perspective camera (degrees). */
@@ -118,6 +119,27 @@ export class CameraRig {
     this.ortho.zoom = 1;
     this.updateOrtho();
     this.look(dir, sphere.center, dist);
+  }
+
+  /** The current view (follow.ts): target, direction and the visible half height at the target. */
+  view(): CamView {
+    const t = this.controls.target;
+    return { target: [t.x, t.y, t.z], dir: this.direction(), half: this.halfHeightAt(t) };
+  }
+
+  /** The projection, for follow.ts. */
+  lens(): Lens {
+    return { ortho: this.orthographic, fov: FOV, aspect: this.aspect };
+  }
+
+  /** Shows a view (see view()): the perspective camera by its distance, the orthographic one by its zoom. */
+  setView(v: CamView): void {
+    const half = Math.max(v.half, 1e-3);
+    this.look(v.dir, new THREE.Vector3(v.target[0], v.target[1], v.target[2]), distanceForHalfHeight(half, FOV));
+    if (this.orthographic) {
+      this.ortho.zoom = this.orthoHalf / half;
+      this.ortho.updateProjectionMatrix();
+    }
   }
 
   /** Switches between perspective and orthographic, keeping the view's size at the target. */

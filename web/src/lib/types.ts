@@ -263,4 +263,24 @@ export type CameraPreset = 'initial' | 'bottom' | 'south' | 'north' | 'east' | '
 export type ViewCommand =
   | { type: 'preset'; preset: CameraPreset }
   | { type: 'toggle_projection' }
-  | { type: 'focus_selection' };
+  | { type: 'focus_selection' }
+  /** Show Claude's latest change ("Follow Claude" was switched on or resumed). */
+  | { type: 'follow' };
+
+/** Texture pixels Claude changed (one `tex` message). */
+export interface PaintedRect {
+  texture: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * A change Claude made, passed from the editor to the 3D view, which moves
+ * the camera to it ("Follow Claude", viewport/follow.ts). An update comes
+ * first; the pixels it painted follow as `paint` with the same revision.
+ */
+export type ClaudeChange =
+  | { kind: 'update'; rev: number; touched: string[]; before: Doc | null; after: Doc }
+  | { kind: 'paint'; rev: number; rect: PaintedRect };

@@ -549,6 +549,26 @@ Layout (doc/images/editor-layout.png, Blockbench-like):
   work. Force dialog text: `lock.forceMessage`, default button Cancel.
 - Claude's recent changes: `editor.highlights` / `editor.isHighlighted(id)`
   (outliner rows tinted, viewport outlines in --highlight color).
+- "Follow Claude" (`editor.follow`, on by default, kept in localStorage
+  `tsumiki.followClaude`): Claude's changes move the 3D view's camera
+  (`web/src/viewport/follow.ts`; no protocol change). The editor passes
+  Claude's updates (touched IDs, the document before) and the `tex`
+  patches of the same revision to the viewport (`editor.onClaudeChange`);
+  the viewport collects them for 120 ms and targets the drawn parts
+  touched (a group with its cubes), the places of deleted cubes and the
+  faces under the painted pixels. The camera stays when the target is on
+  screen and not tiny; otherwise it shows the whole model from the same
+  direction, or, when the target would be tiny there, centers on it
+  (zooming in no closer than half the whole-model zoom). Painted faces
+  facing away, and changed parts hidden behind other parts (rays from the
+  camera), turn it toward them. Moves glide for 450 ms (they jump with
+  `prefers-reduced-motion`). Moving the camera by hand (drag, wheel,
+  camera keys) while Claude holds the lock sets `editor.followPaused`; the
+  pause ends with Claude's lock or "Resume following", which shows
+  Claude's latest change (ViewCommand `follow`, also sent when the switch
+  is turned on). The switch and "Resume following" are in the lock band
+  while Claude holds the lock (the switch is icon-only when the band is
+  760 px or narrower).
 - Edit tools: move (V), resize (S), rotate (R), pivot (P); Space swaps to
   the previous tool. Paint tools: pen (B), eraser (E), shape U (cycles line
   ↔ rect), fill (F, Tsumiki's own), eyedropper (K, Tsumiki's own; holding

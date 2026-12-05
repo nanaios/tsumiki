@@ -47,6 +47,7 @@
     'panel-left': 'M2 3h12v10H2zM6 3v10',
     'panel-right': 'M2 3h12v10H2zM10 3v10',
     panels: 'M2 3h12v10H2zM5.5 3v10M10.5 3v10',
+    camera: 'M2 5h3.3l1.2-2h3l1.2 2H14v8H2zM10.3 9a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0z',
   } as const;
 
   // Filled shapes drawn under the strokes.
