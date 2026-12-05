@@ -250,3 +250,28 @@ func TestWorldTransformAndBounds(t *testing.T) {
 		t.Fatal("faces not keyed by direction")
 	}
 }
+
+func TestElementFlags(t *testing.T) {
+	c := &Cube{ID: "c1"}
+	if !c.Shade() || c.LightEmission() != 0 {
+		t.Fatalf("defaults: shade %v, light %d", c.Shade(), c.LightEmission())
+	}
+	for raw, want := range map[string]int{"7": 7, "7.0": 7, "15": 15, "0": 0, "16": 0, "2.5": 0, `"7"`: 0, "null": 0} {
+		c.Extra = map[string]json.RawMessage{"light_emission": json.RawMessage(raw), "shade": json.RawMessage("true")}
+		if got := c.LightEmission(); got != want || !c.Shade() {
+			t.Errorf("light_emission %s: got %d (shade %v), want %d", raw, got, c.Shade(), want)
+		}
+	}
+	c.Extra = nil
+	c.SetShade(false)
+	c.SetLightEmission(30)
+	if c.Shade() || c.LightEmission() != MaxLightEmission || string(c.Extra["light_emission"]) != "15" {
+		t.Fatalf("set: shade %v, extra %s", c.Shade(), c.Extra)
+	}
+	n := c.Clone()
+	n.SetShade(true)
+	n.SetLightEmission(0)
+	if len(n.Extra) != 0 || c.Shade() || c.LightEmission() != 15 {
+		t.Fatalf("clone: %s, original %s", n.Extra, c.Extra)
+	}
+}

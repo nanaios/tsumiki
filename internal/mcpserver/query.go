@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -105,7 +106,8 @@ func outlineItems(m *model.Model, ids []string, depth int) (items []outlineItem,
 // outlineLines formats outline items: group lines "g1 head  pivot(0,24,0)"
 // and cube lines with aligned columns "c1 skull  8x8x8  at(-4,24,-4)
 // uv(0,0)" (uv in box mode), followed by rot(...), pivot(...) for rotated
-// cubes, inflate(n), mirror and hidden when they apply.
+// cubes, inflate(n), mirror, shade(false), light_emission(n) and hidden when
+// they apply.
 func outlineLines(m *model.Model, items []outlineItem) []string {
 	box := m.UVMode == model.UVBox
 	type cubeCols struct{ name, size, at, rest string }
@@ -133,6 +135,12 @@ func outlineLines(m *model.Model, items []outlineItem) []string {
 		}
 		if c.Mirror {
 			rest = append(rest, "mirror")
+		}
+		if !c.Shade() {
+			rest = append(rest, "shade(false)")
+		}
+		if n := c.LightEmission(); n > 0 {
+			rest = append(rest, fmt.Sprintf("light_emission(%d)", n))
 		}
 		if !c.Visible {
 			rest = append(rest, "hidden")
@@ -229,7 +237,7 @@ func textureList(m *model.Model) string {
 
 // Fields of query element, in output order.
 var (
-	cubeFields    = []string{"id", "name", "parent", "from", "size", "to", "origin", "rotation", "inflate", "mirror", "uv_offset", "visible", "faces"}
+	cubeFields    = []string{"id", "name", "parent", "from", "size", "to", "origin", "rotation", "inflate", "mirror", "uv_offset", "visible", "shade", "light_emission", "faces"}
 	groupFields   = []string{"id", "name", "parent", "origin", "rotation", "visible", "children"}
 	textureFields = []string{"id", "name", "path", "width", "height", "palette"}
 )
@@ -281,7 +289,7 @@ func elementResult(m *model.Model, rev int, a QueryArgs) *mcp.CallToolResult {
 				}
 			}
 		}
-		line, err := elementJSON(v, order, a.Fields)
+		line, err := elementJSON(m, v, order, a.Fields)
 		if err != nil {
 			return errorResult(m.ID, err)
 		}
@@ -292,8 +300,9 @@ func elementResult(m *model.Model, rev int, a QueryArgs) *mcp.CallToolResult {
 
 // elementJSON encodes v as one compact JSON object with the fields of order
 // (only those in want, when given; "id" always). Cubes get the computed
-// field "to" (from + size) when it is asked for.
-func elementJSON(v any, order, want []string) (string, error) {
+// field "to" (from + size) when it is asked for, and in block and item
+// models the element flags "shade" and "light_emission".
+func elementJSON(m *model.Model, v any, order, want []string) (string, error) {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return "", model.Errf(model.CodeInternal, "encode element: %v", err)
@@ -305,6 +314,10 @@ func elementJSON(v any, order, want []string) (string, error) {
 	if c, ok := v.(*model.Cube); ok {
 		to, _ := json.Marshal(c.To())
 		fields["to"] = to
+		if m.Kind != model.KindEntity {
+			fields["shade"] = json.RawMessage(strconv.FormatBool(c.Shade()))
+			fields["light_emission"] = json.RawMessage(strconv.Itoa(c.LightEmission()))
+		}
 	}
 	var b strings.Builder
 	b.WriteByte('{')

@@ -267,10 +267,10 @@ func (e *exporter) element(el element, vars map[*model.Texture]string) obj {
 		}
 		o = append(o, kv{"rotation", r})
 	}
-	if v, ok := rawBool(c.Extra, "shade"); ok && !v {
+	if !c.Shade() {
 		o = append(o, kv{"shade", false})
 	}
-	if n, ok := lightEmission(c.Extra); ok {
+	if n := c.LightEmission(); n > 0 {
 		o = append(o, kv{"light_emission", n})
 	}
 	tw, th := float64(e.m.TexW), float64(e.m.TexH)
@@ -366,20 +366,6 @@ func allowedAngle(a float64) bool {
 		}
 	}
 	return false
-}
-
-// lightEmission returns the .bbmodel "light_emission" of a cube when it is
-// an integer from 1 to 15.
-func lightEmission(extra map[string]json.RawMessage) (int, bool) {
-	raw, ok := extra["light_emission"]
-	if !ok {
-		return 0, false
-	}
-	var v float64
-	if json.Unmarshal(raw, &v) != nil || v < 1 || v > 15 || v != math.Trunc(v) {
-		return 0, false
-	}
-	return int(v), true
 }
 
 // rawBool reads a boolean from preserved .bbmodel keys; ok is false when

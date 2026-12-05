@@ -138,13 +138,86 @@ func checkCorners(t *testing.T, name string, img *image.NRGBA, want rgb) {
 
 func TestPNGSize(t *testing.T) {
 	m := dieModel()
-	for _, tc := range []struct{ size, want int }{{0, MaxSize}, {16, 16}, {100, 100}, {256, 256}} {
+	for _, tc := range []struct{ size, want int }{{0, DefaultSize}, {16, 16}, {100, 100}, {256, 256}, {MaxSize, MaxSize}} {
 		for _, show := range []string{ShowModel, ShowTexture, ShowUV} {
 			img := renderPNG(t, m, Options{Size: tc.size, Show: show})
 			if b := img.Bounds(); b.Dx() != tc.want || b.Dy() != tc.want {
 				t.Errorf("size %d show %s: got %v, want %dx%d", tc.size, show, b, tc.want, tc.want)
 			}
 		}
+	}
+}
+
+// TestSheet checks the view sheet: each cell is the single view of its
+// angles at the cell size (apart from the label), the lines between the
+// cells, the labels, and the last view per model kind.
+func TestSheet(t *testing.T) {
+	entity := bigModel(12)
+	for _, tc := range []struct {
+		m    *model.Model
+		last string
+	}{{dieModel(), "top"}, {entity, "right"}} {
+		views := SheetViews(tc.m.Kind)
+		if len(views) != 4 || views[0].Name != "iso" || views[1].Name != "iso back" || views[2].Name != "front" || views[3].Name != tc.last {
+			t.Fatalf("%s: views %+v", tc.m.Kind, views)
+		}
+		const size = 131 // odd: the last pixel column and row are line color
+		cell := (size - sheetGap) / 2
+		img := renderPNG(t, tc.m, Options{View: ViewSheet, Size: size, Highlight: []string{"c1"}})
+		if b := img.Bounds(); b.Dx() != size || b.Dy() != size {
+			t.Fatalf("%s: sheet bounds %v", tc.m.Kind, b)
+		}
+		for i, v := range views {
+			x0, y0 := (i%2)*(cell+sheetGap), (i/2)*(cell+sheetGap)
+			one := renderPNG(t, tc.m, Options{Yaw: f64(v.Yaw), Pitch: f64(v.Pitch), Size: cell, Highlight: []string{"c1"}})
+			diff, label := 0, 0
+			for y := 0; y < cell; y++ {
+				for x := 0; x < cell; x++ {
+					got := img.NRGBAAt(x0+x, y0+y)
+					if y < 20 && x < 70 {
+						if got == nrgba(textColor) {
+							label++
+						}
+						continue // the label
+					}
+					if got != one.NRGBAAt(x, y) {
+						diff++
+					}
+				}
+			}
+			if diff > 0 || label == 0 {
+				t.Errorf("%s cell %s: %d pixels differ from the single view, %d label pixels", tc.m.Kind, v.Name, diff, label)
+			}
+		}
+		for k := 0; k < size; k++ {
+			for _, p := range []image.Point{{cell, k}, {cell + 1, k}, {k, cell}, {k, cell + 1}, {size - 1, k}, {k, size - 1}} {
+				if got := img.NRGBAAt(p.X, p.Y); got != nrgba(sheetLine) {
+					t.Fatalf("%s: line pixel %v = %v", tc.m.Kind, p, got)
+				}
+			}
+		}
+	}
+}
+
+// TestNoShade checks that a cube with "shade": false is drawn without
+// directional shading: every visible face shows the texture color.
+func TestNoShade(t *testing.T) {
+	col := color.NRGBA{200, 120, 40, 255}
+	m := model.New("block/lamp", "lamp", model.KindBlock)
+	m.Textures = []*model.Texture{{ID: "t1", Name: "lamp", Image: solidImage(16, 16, col)}}
+	c := addCube(m, "c1", "", model.Vec3{0, 0, 0}, model.Vec3{16, 16, 16})
+	for _, f := range c.Faces {
+		f.UV = [4]float64{0, 0, 16, 16}
+		f.Texture = "t1"
+	}
+	want := rgb{col.R, col.G, col.B}
+	shaded := countColor(renderPNG(t, m, Options{Size: 64}), want)
+	c.SetShade(false)
+	flat := renderPNG(t, m, Options{Size: 64})
+	unshaded := countColor(flat, want)
+	cube := 64*64 - countColor(flat, bgColor)
+	if unshaded != cube || shaded >= unshaded {
+		t.Errorf("texture-colored pixels: shaded %d, unshaded %d of %d cube pixels", shaded, unshaded, cube)
 	}
 }
 
@@ -548,8 +621,9 @@ func TestInvalidOptions(t *testing.T) {
 	}{
 		{Options{View: "frnt"}, model.CodeInvalidOp, "front, back, left, right, top, bottom, iso"},
 		{Options{Show: "wire"}, model.CodeInvalidOp, "model, texture or uv"},
-		{Options{Size: 8}, model.CodeInvalidOp, "16..256"},
-		{Options{Size: 300}, model.CodeInvalidOp, "16..256"},
+		{Options{Size: 8}, model.CodeInvalidOp, "16..768"},
+		{Options{Size: 800}, model.CodeInvalidOp, "16..768"},
+		{Options{View: ViewSheet, Size: 40}, model.CodeInvalidOp, "too small for the sheet (64..768)"},
 		{Options{Size: -1}, model.CodeInvalidOp, "size"},
 		{Options{Yaw: f64(math.NaN())}, model.CodeInvalidOp, "yaw"},
 		{Options{Yaw: f64(math.Inf(1))}, model.CodeInvalidOp, "yaw"},
@@ -576,8 +650,18 @@ func TestInvalidOptions(t *testing.T) {
 func TestNormalize(t *testing.T) {
 	m := dieModel()
 	o, err := Normalize(m, Options{})
-	if err != nil || o.Size != MaxSize || o.View != "iso" || o.Show != ShowTexture || o.Yaw != nil || o.Pitch != nil {
+	if err != nil || o.Size != DefaultSize || o.View != "iso" || o.Show != ShowTexture || o.Yaw != nil || o.Pitch != nil {
 		t.Errorf("defaults: %+v, %v", o, err)
+	}
+	if o, err := Normalize(m, Options{View: ViewSheet}); err != nil || o.Size != DefaultSheetSize || o.View != ViewSheet {
+		t.Errorf("sheet defaults: %+v, %v", o, err)
+	}
+	if o, err := Normalize(m, Options{View: ViewSheet, Show: ShowUV}); err != nil || o.Size != DefaultSize {
+		t.Errorf("sheet with show uv: %+v, %v", o, err)
+	}
+	pitch := 20.0
+	if o, err := Normalize(m, Options{View: ViewSheet, Pitch: &pitch, Size: 40}); err != nil || o.View != "" || o.Size != 40 {
+		t.Errorf("sheet with explicit angles: %+v, %v", o, err)
 	}
 	yaw := 30.0
 	o, err = Normalize(m, Options{View: "top", Yaw: &yaw, Size: 64})
@@ -624,7 +708,7 @@ func TestOddInput(t *testing.T) {
 	m.TexW, m.TexH = 0, 0
 	for _, show := range []string{ShowModel, ShowTexture, ShowUV} {
 		for _, v := range viewNames {
-			if _, err := Render(m, Options{View: v, Show: show, Size: 32}); err != nil {
+			if _, err := Render(m, Options{View: v, Show: show, Size: MinSheetSize}); err != nil {
 				t.Errorf("%s %s: %v", v, show, err)
 			}
 		}

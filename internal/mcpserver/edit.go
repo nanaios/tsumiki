@@ -94,8 +94,15 @@ func (c *call) render(a RenderArgs) *mcp.CallToolResult {
 		return errorResult(m.ID, err)
 	}
 	view := n.View
-	if view == "" {
+	switch {
+	case view == "":
 		view = fmt.Sprintf("yaw %s pitch %s", num(*n.Yaw), num(*n.Pitch))
+	case view == render.ViewSheet && n.Show != render.ShowUV:
+		var names []string
+		for _, v := range render.SheetViews(m.Kind) {
+			names = append(names, v.Name)
+		}
+		view += " (" + strings.Join(names, ", ") + ")"
 	}
 	text := fmt.Sprintf("[%s] rendered %s %dpx (%s)", m.ID, view, n.Size, n.Show)
 	if len(n.Highlight) > 0 {

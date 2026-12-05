@@ -18,11 +18,15 @@ browser, next to the chat) and can edit the same model there.
   again.
 - The `tsumiki` command must be installed (GitHub Releases of
   nanaios/tsumiki). If the MCP server is missing, tell the user.
-- Read `help` with topic `workflow` once per session. Other topics:
-  `coords`, `kinds`, `edit.ops`, `texture.ops`, `uv`, `lock`, `errors`,
-  `export`, `editor`. Do not guess op fields: read the topic.
+- Read `help` with the topics `workflow` and `quality` once per session.
+  Other topics: `coords`, `kinds`, `edit.ops`, `texture.ops`, `uv`, `render`,
+  `lock`, `errors`, `export`, `editor`. Do not guess op fields: read the topic.
 
 ## Workflow
+
+Build in steps, and look at the model after every step. Batch the ops of one
+step into one call, but do not build the whole model in one pass: a model
+made in one go and looked at once is rarely good.
 
 1. `model` action `list`, then `select` an existing model, or `new` with
    `model: "entity/<name>"` (or `block/…`, `item/…`). The result contains the
@@ -30,16 +34,22 @@ browser, next to the chat) and can edit the same model there.
    they can watch.
 2. `query` (outline by default) to see the parts and their short IDs
    (`g1` groups, `c3` cubes, `t1` textures). Always use these IDs.
-3. `edit` with a batch of ops and a short `label` in the user's language
-   (the label is shown to the user while you edit). A batch is atomic and is
-   one undo step for the user. Use `"as": "$name"` to refer to parts created
-   earlier in the same batch.
-4. `render` to check the result (views front/back/left/right/top/iso;
-   `show: "uv"` for the texture layout). Look before you continue.
-5. Textures: `texture` op `create`, then `paint_face` for whole faces and
-   `pixels`/`rect`/`line`/`flood_fill` for details; `read_region` returns a
-   small palette grid. Entity models use Box UV: run `edit` op `auto_uv` when
-   parts overlap on the texture (`query` what `uv_layout`).
+3. Block out the big shapes with `edit`: a batch of ops and a short `label`
+   in the user's language (the label is shown to the user while you edit). A
+   batch is atomic and is one undo step for the user. Use `"as": "$name"` to
+   refer to parts created earlier in the same batch.
+4. Look with `render` `view: "sheet"` (four views in one image; `show:
+   "model"` is clearest for shapes). Fix the proportions, then add the parts
+   that make the silhouette: rims and trims, legs and supports, overhangs and
+   small separate parts (a flame, a crystal tip, ears). Look again.
+5. Textures: `texture` op `create`, then the base color of each material
+   (`paint_face`) and crisp details (`pixels`/`rect`/`line`/`flood_fill`):
+   a ramp of 3–4 shades per material, light from above, little or no noise.
+   Look with `render` `view: "sheet"` and `show: "uv"`, fix, look again.
+   `read_region` returns a small palette grid. Entity models use Box UV: run
+   `edit` op `auto_uv` when parts overlap on the texture (`query` what
+   `uv_layout`). Block and item cubes that glow get `shade: false` and
+   `light_emission`.
 6. `model` action `save` when a step is done. For block and item models,
    `model` action `export` writes the JSON model files into the mod's
    `assets` folder.

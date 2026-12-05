@@ -336,6 +336,44 @@ func TestSetPerFace(t *testing.T) {
 	wantErr(t, m, `[{"op":"set","id":"c1","uv_offset":[0,0]}]`, model.CodeInvalidOp, 0, "box UV")
 }
 
+// TestElementFlags covers shade and light_emission: stored in Cube.Extra,
+// reported in the lines, copied by duplicate, rejected for entity models,
+// groups and bad values.
+func TestElementFlags(t *testing.T) {
+	m := run(t, newBlock(), `[{"op":"add_group","name":"top"},{"op":"add_cube","name":"base","from":[0,0,0],"size":[16,4,16]}]`).Model
+	res := run(t, m, `[{"op":"add_cube","name":"flame","from":[7,4,7],"size":[2,3,2],"shade":false,"light_emission":12}]`)
+	wantLines(t, res, "+ c2 flame 2x3x2 at(7,4,7) in root shade(false) light_emission(12)")
+	c := res.Model.Cubes["c2"]
+	wantEq(t, "flags", [2]any{c.Shade(), c.LightEmission()}, [2]any{false, 12})
+	wantEq(t, "extra", [2]string{string(c.Extra["shade"]), string(c.Extra["light_emission"])}, [2]string{"false", "12"})
+	if m.Cubes["c2"] != nil || m.Cubes["c1"].Extra != nil {
+		t.Fatal("Apply changed its input model")
+	}
+
+	m = res.Model
+	res = run(t, m, `[{"op":"set","ids":["c1","c2"],"shade":false,"light_emission":3}]`)
+	wantLines(t, res, "~ c1 base shade(false) light_emission(3)", "~ c2 flame light_emission(3)")
+	wantEq(t, "input kept", m.Cubes["c2"].LightEmission(), 12)
+
+	// Defaults remove the keys; setting the current values changes nothing.
+	res = run(t, m, `[{"op":"set","id":"c2","shade":true,"light_emission":0}]`)
+	wantLines(t, res, "~ c2 flame shade(true) light_emission(0)")
+	wantEq(t, "cleared", len(res.Model.Cubes["c2"].Extra), 0)
+	wantLines(t, run(t, m, `[{"op":"set","id":"c2","shade":false,"light_emission":12}]`))
+
+	res = run(t, m, `[{"op":"duplicate","ids":["c2"],"offset":[2,0,0]}]`)
+	wantLines(t, res, "+ c3 flame 2x3x2 at(9,4,7) in root shade(false) light_emission(12)")
+
+	wantErr(t, m, `[{"op":"set","id":"c2","light_emission":16}]`, model.CodeInvalidOp, 0, "0 to 15")
+	wantErr(t, m, `[{"op":"set","id":"c2","light_emission":2.5}]`, model.CodeInvalidOp, 0, "whole number")
+	wantErr(t, m, `[{"op":"add_cube","from":[0,0,0],"size":[1,1,1],"shade":"no"}]`, model.CodeInvalidOp, 0, "true or false")
+	wantErr(t, m, `[{"op":"set","id":"g1","shade":false}]`, model.CodeInvalidOp, 0, "groups take only")
+
+	e := newEntity(t)
+	wantErr(t, e, `[{"op":"add_cube","from":[0,0,0],"size":[1,1,1],"light_emission":5}]`, model.CodeInvalidOp, 0, "block and item models only")
+	wantErr(t, e, `[{"op":"set","id":"c1","shade":false}]`, model.CodeInvalidOp, 0, "block and item models only")
+}
+
 // ---- reparent -----------------------------------------------------------------
 
 func TestReparent(t *testing.T) {

@@ -71,8 +71,10 @@ Claude から人間のロックを奪う手段はありません。代わりに 
 | `query` | モデルを読む | `what`（outline / element / selection / textures / uv\_layout）、`ids`、`fields`、`depth`、`page` | 既定は階層と ID の要約。指定したパーツの指定した項目だけを詳しく返す |
 | `edit` | 形を変える | `ops`（操作の配列）、`label` | 変更したパーツの変更後の値だけ（差分） |
 | `texture` | テクスチャを描く、読む | `texture`、`ops` | 変更した範囲と件数。読み取りはパレット番号の小さな格子 |
-| `render` | 見た目を画像で確かめる | `view`（front / back / left / right / top / iso、または yaw と pitch）、`size`（最大 256）、`highlight`、`show`（model / texture / uv） | PNG 画像1枚 |
-| `help` | 詳しい仕様を読む | `topic`（例：`edit.ops`、`texture.ops`、`export.java`、`coords`） | その項目の説明だけ |
+| `render` | 見た目を画像で確かめる | `view`（front / back / left / right / top / iso、4方向を1枚にまとめる sheet、または yaw と pitch）、`size`（最大 768。既定は 512、sheet は 768）、`highlight`、`show`（model / texture / uv） | PNG 画像1枚 |
+| `help` | 詳しい仕様を読む | `topic`（例：`workflow`、`quality`、`edit.ops`、`texture.ops`、`export.java`、`coords`） | その項目の説明だけ |
+
+`help` の `workflow` と `quality` には、質を上げる作り方を書きます。1つの段階の操作はまとめて渡し、段階ごとに `render`（`view: "sheet"`）で見て直す、という進め方です。2026-12-06 に Blockbench 向けの MCP と比べて、見直さずに一度で作ると出来が落ちるとわかったためです（[mcp-comparison.md](mcp-comparison.md)）。
 
 ### 対象モデルの選び方
 
@@ -105,6 +107,7 @@ g2 body  pivot(0,24,0)
 - UV：`auto_uv`（Box UV を重ならないように自動で配置）
 
 - そのほか：`set` の `move`（相対移動）と `faces`（面ごとの UV など）、モデル全体の `set_model`（名前、UV の広さ）
+- ブロックとアイテムのキューブだけ：`add_cube` と `set` の `shade`（false で陰影なし）と `light_emission`（0〜15、面を明るく描く光の強さ）。Minecraft の JSON の要素の項目で、光る部品に使います。
 - 同じ呼び出しの中で作ったパーツは、`"as": "$名前"` で名前を付けて、後の操作から指せます。
 
 1回の `edit` に含まれる操作は丸ごと適用されます。1つでも失敗したら何も変わりません。1回の `edit` が undo 1回分になります。

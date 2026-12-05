@@ -11,7 +11,7 @@ import (
 
 // setFieldOrder lists the fields set changes, in the order they apply
 // ("move" comes last and shifts the result).
-var setFieldOrder = []string{"name", "from", "size", "origin", "rotation", "inflate", "mirror", "uv_offset", "visible", "faces", "move"}
+var setFieldOrder = []string{"name", "from", "size", "origin", "rotation", "inflate", "mirror", "uv_offset", "visible", "faces", "shade", "light_emission", "move"}
 
 // groupSetFields are the fields set accepts for groups.
 var groupSetFields = []string{"name", "origin", "rotation", "visible", "move"}
@@ -25,6 +25,8 @@ type setFields struct {
 	mirror, visible              bool
 	uvOffset                     [2]*float64
 	faces                        *facesPatch
+	shade                        bool
+	light                        int
 	move                         model.Vec3
 }
 
@@ -89,6 +91,12 @@ func (b *batch) set(a *args) error {
 			if s.faces != nil {
 				s.faces.apply(c)
 			}
+			if s.has("shade") {
+				c.SetShade(s.shade)
+			}
+			if s.has("light_emission") {
+				c.SetLightEmission(s.light)
+			}
 			m.SyncBoxUV(c)
 		}
 		b.mention(id)
@@ -141,7 +149,13 @@ func (b *batch) parseSet(a *args) (*setFields, error) {
 	} else if s.has("faces") {
 		return nil, perFaceOnlyErr(a, "faces")
 	}
+	if err := checkElementFlags(a, b.m); err != nil {
+		return nil, err
+	}
 	var err error
+	if s.shade, s.light, err = elementFlagFields(a); err != nil {
+		return nil, err
+	}
 	if s.has("name") {
 		if s.name, _, err = a.partName("name"); err != nil {
 			return nil, err

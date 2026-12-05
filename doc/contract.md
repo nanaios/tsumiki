@@ -96,6 +96,11 @@ Key facts:
   Allocate with `m.NewGroupID()`, `m.NewCubeID()`, `m.NewTextureID()`.
 - Cube: From, Size (>= 0), Origin (pivot), Rotation (degrees, R = Rz·Ry·Rx),
   Inflate, Mirror (box UV), UVOffset (box UV), Visible, Faces (always six).
+  The block/item element flags `shade` (default true) and `light_emission`
+  (0..15, default 0) stay in Cube.Extra under their .bbmodel keys; read and
+  write them only with `c.Shade()`/`c.SetShade(v)` and
+  `c.LightEmission()`/`c.SetLightEmission(n)` (`cubeflags.go`; the default
+  values remove the key).
 - Face: UV [x1,y1,x2,y2] in UV space, Texture (short ID or ""), Rotation
   (0/90/180/270 clockwise), Cullface, TintIndex (-1 none), Enabled.
 - **Entity models are single-texture**: every face uses `Textures[0]`
@@ -140,10 +145,10 @@ in the same batch with `"as": "$name"`. Vectors are `[x,y,z]` numbers (finite).
 | op | fields | notes |
 |---|---|---|
 | `add_group` | `name` (req), `parent` ("" root, default ""), `origin` (default: parent group's origin, or [0,0,0]), `rotation` (default 0), `visible` (default true), `index` (position among siblings; default append), `as` | |
-| `add_cube` | `name` (default "cube"), `parent`, `from` (req), `size` (req, each >= 0), `origin` (default: entity → parent group's origin or [0,0,0]; block/item → cube center), `rotation` (default 0), `inflate` (default 0), `mirror` (default false), `uv_offset` (box; default: auto-placed into free space with PackBoxUV logic; if no space, [0,0] and a warning line), `faces` (per_face; see `set.faces`; default: Minecraft default UVs for the face position, see below, and texture = first texture or ""), `visible`, `index`, `as` | |
+| `add_cube` | `name` (default "cube"), `parent`, `from` (req), `size` (req, each >= 0), `origin` (default: entity → parent group's origin or [0,0,0]; block/item → cube center), `rotation` (default 0), `inflate` (default 0), `mirror` (default false), `uv_offset` (box; default: auto-placed into free space with PackBoxUV logic; if no space, [0,0] and a warning line), `faces` (per_face; see `set.faces`; default: Minecraft default UVs for the face position, see below, and texture = first texture or ""), `shade` (block/item; default true), `light_emission` (block/item; whole number 0..15, default 0), `visible`, `index`, `as` | |
 | `delete` | `ids` (array) | Groups delete their subtree. Texture IDs remove the texture; faces that used it get texture "". |
 | `duplicate` | `ids`, `offset` ([dx,dy,dz], default 0), `parent` (default: same parent; copy inserted right after the original), `as` (string for one id, or array aligned with ids) | Deep copy with new IDs/uuids, same names. Box UV offsets are kept. |
-| `set` | `ids` (array) or `id`; any of `name`, `from`, `size`, `origin`, `rotation`, `inflate`, `mirror`, `uv_offset`, `visible`, `faces`, `move` | Vector components may be `null` = keep. `move` [dx,dy,dz] shifts cubes (from and origin) and groups (origin and every descendant). Groups accept only name, origin, rotation, visible, move. `faces`: `{"north": {"uv":[..], "texture":"t1", "rotation":90, "cullface":"north", "tintindex":0, "enabled":true}, ...}`, partial per face; the key `"all"` applies to all six. In box mode `faces.uv` is INVALID_OP (use uv_offset). |
+| `set` | `ids` (array) or `id`; any of `name`, `from`, `size`, `origin`, `rotation`, `inflate`, `mirror`, `uv_offset`, `visible`, `faces`, `shade`, `light_emission`, `move` | `shade` and `light_emission`: block/item cubes, as in add_cube. Vector components may be `null` = keep. `move` [dx,dy,dz] shifts cubes (from and origin) and groups (origin and every descendant). Groups accept only name, origin, rotation, visible, move. `faces`: `{"north": {"uv":[..], "texture":"t1", "rotation":90, "cullface":"north", "tintindex":0, "enabled":true}, ...}`, partial per face; the key `"all"` applies to all six. In box mode `faces.uv` is INVALID_OP (use uv_offset). |
 | `reparent` | `ids`, `parent` ("" = root), `index` (optional) | Coordinates do not change (they are absolute). Cycles → INVALID_OP. |
 | `mirror_copy` | `ids`, `axis` ("x" default, "y", "z"), `center` (plane coordinate, default 0), `rename` (default true), `as` | Copies mirrored across the plane: cube from' = 2c - (from+size), origin' = 2c - origin on that axis; rotation components of the other two axes negate (x-axis mirror negates rot y and z); groups mirror recursively (origin, rotation). Box UV: copy's `mirror` toggles. Per-face: east/west (or up/down, north/south) faces swap and UVs flip horizontally. rename swaps left/right tokens: left↔right, Left↔Right, LEFT↔RIGHT, _l↔_r, l_↔r_ (whole-token match, e.g. "ear_l"→"ear_r", "left_leg"→"right_leg"); names without tokens get "_mirror". |
 | `auto_uv` | `ids` (default: all cubes) | Box mode: PackBoxUV (listed cubes get new non-overlapping offsets, other cubes stay; fails with INVALID_OP naming the needed texture size when they do not fit). Per-face: reset the listed cubes' face UVs to the Minecraft default UVs. |
@@ -159,7 +164,8 @@ Constraints (checked after the whole batch, by `ops.Validate`; INVALID_OP):
 - all kinds: sizes >= 0, finite numbers, names non-empty (<= 64 chars), no
   cycles; texture_size within 1..4096.
 - entity: cube rotation must be [0,0,0] ("entity cubes can't rotate; rotate
-  a group instead"); per-face edits are rejected (box UV).
+  a group instead"); per-face edits are rejected (box UV); `shade` and
+  `light_emission` are rejected when the op is read.
 - block/item: cube rotation on at most one axis, angle in {-45,-22.5,0,22.5,45};
   group rotation must be 0 (groups are folders only); inflate 0; every cube
   within -16..32 on all axes (from and from+size); mirror/uv_offset rejected.
@@ -168,8 +174,10 @@ Constraints (checked after the whole batch, by `ops.Validate`; INVALID_OP):
 Result lines (Result.Lines), numbers formatted compactly (integers without
 decimals, otherwise up to 4 decimals, trailing zeros trimmed):
 - `+ g4 head pivot(0,24,0) in g1` / `+ c13 ear_l 2x3x1 at(-3,32,-1) in g1 uv(0,14)`
-  (`in root` for top level; `uv(..)` only in box mode; add ` rot(x,y,z)` if non-zero)
+  (`in root` for top level; `uv(..)` only in box mode; add ` rot(x,y,z)` if non-zero,
+  and ` shade(false)`, ` light_emission(n)` when set)
 - `~ c1 skull size(8,8,7) from(-4,24,-4)` — changed fields only, new values
+  (`shade(true|false)` and `light_emission(n)` come after `visible(..)`)
 - `~ c3 torso parent g1` for reparent
 - `- c5 tail` / `- g2 head (+3 children)` / `- t2 overlay`
 - warnings as `! ...`
@@ -306,10 +314,13 @@ Tool input schemas (all fields optional unless noted; use Go structs with
     then one line per part, two spaces of indent per depth, exactly like
     `g1 head  pivot(0,24,0)` and `  c1 skull   8x8x8  at(-4,24,-4)  uv(0,0)`
     (uv only in box mode; append `rot(x,y,z)` when non-zero, `inflate(n)`,
-    `mirror`, `hidden`), then `textures: t1 wolf 64x64, ...`. 200 lines per
-    page. `ids` limits the outline to those subtrees; `depth` limits depth.
+    `mirror`, `shade(false)`, `light_emission(n)`, `hidden`), then
+    `textures: t1 wolf 64x64, ...`. 200 lines per page. `ids` limits the
+    outline to those subtrees; `depth` limits depth.
   - element: one compact JSON object per line for each id (fields of
-    model.Doc; `fields` filters; `to` is accepted as a computed field).
+    model.Doc; `fields` filters; `to` is accepted as a computed field, and
+    block/item cubes get the computed fields `shade` and `light_emission`,
+    shown by default after `visible`).
   - selection: `[id] human selection: c3 torso, g2 body` then outline lines
     for them; or `nothing is selected in the editor`.
   - textures: one line per texture with size, path and palette.
@@ -320,20 +331,33 @@ Tool input schemas (all fields optional unless noted; use Go structs with
   `[id] ok (rev 12): 3 ops` + Result.Lines + `$alias = c13` lines.
 - `texture`: `texture`, `ops` (req), `label`, `model`. Result: summary
   lines + read_region outputs. Read-only calls do not need the lock.
-- `render`: `view`, `yaw`, `pitch`, `size` (<=256), `highlight` (ids),
-  `show` (model|texture|uv), `texture`, `model`. Result: an image content
-  (PNG) plus a text line `[id] rendered <view> <size>px (<show>)`.
-- `help`: `topic`. Topics: `workflow`, `coords`, `kinds`, `model`, `query`,
-  `edit`, `edit.ops`, `texture`, `texture.ops`, `render`, `uv`, `lock`,
-  `errors`, `export`, `export.json`, `export.java`, `editor`. Unknown/empty →
-  the index with one line per topic. Texts must be complete and accurate
-  for this contract (they are the only documentation Claude gets), concise.
+- `render`: `view` (the seven views or `sheet`), `yaw`, `pitch`, `size`
+  (16..768, default 512; `sheet` 64..768, default 768), `highlight` (ids),
+  `show` (model|texture|uv), `texture`, `model`. `sheet` draws four views
+  in a 2x2 grid of square cells (2 px lines between them), each labeled in
+  its top-left corner: `iso`, `iso back` (yaw 225, pitch 30), `front`, and
+  `top` (block/item) or `right` (entity); every cell is exactly the single
+  view at the cell size (`render.SheetViews`). yaw/pitch override the view;
+  show uv ignores it. Cubes with shade false are drawn without face
+  shading. Result: an image content (PNG) plus a text line
+  `[id] rendered <view> <size>px (<show>)`, where the sheet's view reads
+  `sheet (iso, iso back, front, top)`.
+- `help`: `topic`. Topics: `workflow`, `quality`, `coords`, `kinds`,
+  `model`, `query`, `edit`, `edit.ops`, `texture`, `texture.ops`, `render`,
+  `uv`, `lock`, `errors`, `export`, `export.json`, `export.java`, `editor`.
+  Unknown/empty → the index with one line per topic. Texts must be complete
+  and accurate for this contract (they are the only documentation Claude
+  gets), concise. `workflow` builds in steps (block out → render sheet →
+  silhouette details → textures → render and fix → save/export) and must not
+  tell Claude to minimize calls; `quality` gives the shape, texture and
+  checking guidance (written for Tsumiki, not copied from other tools).
 
 Instructions (server-level, <= 600 chars): Tsumiki is a Minecraft Java
 model editor shared live with a human in a browser; start with `model`
-list/select or new; read `help` topic `workflow` once; units are pixels
-(16 = 1 block), Y up, front faces north (-Z); use short IDs; label edits
-(shown to the human); save when done.
+list/select or new; read `help` topics `workflow` and `quality` once;
+check the work with `render` (view `sheet`) after every step; units are
+pixels (16 = 1 block), Y up, front faces north (-Z); use short IDs; label
+edits (shown to the human); save when done.
 
 ## 8. Workspace and files (`internal/workspace`)
 
