@@ -4,7 +4,7 @@
 
 Tsumiki (積み木, "building blocks") is a model editor for Minecraft: Java Edition mods. You and Claude edit the same model: Claude works through MCP, and you watch its changes live in a browser and edit the model yourself in a Blockbench-style editor.
 
-> **Status: in development.** The data model, `.bbmodel` I/O, edit and texture operations, the renderer, JSON export and the editor shell are written and tested; the resident process, the MCP tools, the relay and the 3D/UV views are not finished yet, so Tsumiki cannot be used yet. Progress and the remaining work: [doc/progress.md](doc/progress.md) (Japanese). The sections below describe the planned version.
+> **Status: pre-release (v0.1.0).** Everything in the design is implemented and tested, and it has been used with real Claude Code: entity, block and item models, the lock hand-over between Claude and you, and Blockbench opening the saved `.bbmodel` files. Not checked yet: loading the exported JSON models in the game, and installing the plugin from the marketplace. Please report problems in [Issues](https://github.com/nanaios/tsumiki/issues). Progress: [doc/progress.md](doc/progress.md) (Japanese).
 
 ## Features
 
