@@ -1,4 +1,0 @@
-# Output of `go run . <mode>` and the headless Chrome profile.
-*.html
-*.png
-chrome-prof/
