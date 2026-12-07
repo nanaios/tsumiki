@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "modid": "gradtest",
+  "package": "com.example.gradtest",
+  "models_dir": "models",
+  "assets_dir": "src/main/resources/assets",
+  "lock": {
+    "claude_seconds": 60,
+    "human_seconds": 60
+  },
+  "unload_minutes": 10,
+  "idle_shutdown_minutes": 60
+}

@@ -13,4 +13,5 @@ Tsumiki の資料です（contract.md 以外は日本語）。
 | [ui-guidelines.md](ui-guidelines.md) | 画面の設計の決まり。調べた設計の方法、デザイントークン、レイアウトの決まり、画面の点検の結果 |
 | [mcp-comparison.md](mcp-comparison.md) | Blockbench 向けの非公式 MCP との比較。同じ依頼で作らせた結果、ツールの形の違い、直す案 |
 | [gradient-study.md](gradient-study.md) | シンプルなグラデーションの検討（2026-12-07 に実装済み）。Claude の操作、エディタの道具、見本の画像 |
+| [samples/](samples/) | テストの成果物のサンプルモデル。グラデーションとノイズを使った2つのブロック（近未来的な機械、中世の木製工作台）と、送った操作、render の画像 |
 | [images/](images/) | 仕様書の図（システム構成、ロックの状態遷移、エディタ画面の配置）と、比較とグラデーションの検討の画像 |
