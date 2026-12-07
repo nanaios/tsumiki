@@ -254,7 +254,7 @@ export type ServerMessage =
 
 export type Mode = 'edit' | 'paint';
 export type EditTool = 'move' | 'resize' | 'rotate' | 'pivot';
-export type PaintTool = 'pen' | 'eraser' | 'fill' | 'picker' | 'line' | 'rect';
+export type PaintTool = 'pen' | 'eraser' | 'fill' | 'gradient' | 'picker' | 'line' | 'rect';
 export type DisplayMode = 'textured' | 'solid' | 'wireframe';
 
 /** Camera presets (Blockbench numpad keys 1/2/4/6/7/8/9). */

@@ -156,7 +156,7 @@ const CAMERA: Partial<Record<Command, CameraPreset>> = {
 };
 
 const EDIT_TOOLS: EditTool[] = ['move', 'resize', 'rotate', 'pivot'];
-const PAINT_TOOLS: PaintTool[] = ['pen', 'eraser', 'fill', 'picker', 'line', 'rect'];
+const PAINT_TOOLS: PaintTool[] = ['pen', 'eraser', 'fill', 'gradient', 'picker', 'line', 'rect'];
 const DISPLAY_ORDER: DisplayMode[] = ['textured', 'solid', 'wireframe'];
 
 /** The letter of a key press, independent of Shift and of non-Latin layouts ("z" for Ctrl+Shift+Z or Cyrillic "я"). */

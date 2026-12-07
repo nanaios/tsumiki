@@ -194,16 +194,35 @@ the image. Colors: "#rrggbb", "#rrggbbaa", "#rgb", "transparent", or a
 palette name of that texture. Pixel writes **replace** the pixel (no alpha
 blending).
 
+Gradients (`rect`, `paint_face`): `color` may be a list of 2..16 colors
+(one color stays a string; a 1-item or 17+-item list, an empty list, and
+`angle` with a single color are INVALID_OP). `angle` (any number of
+degrees, CSS convention: 0 = toward the top, 90 = toward the right, 180 =
+toward the bottom, default 180) gives the direction, computed in pixel space:
+d = (sin θ, −cos θ) with image y down (exact at multiples of 90°); over a
+w×h area the corner pixels' projections on d give m0..m1, and pixel (i, j)
+gets t = (i·dx + j·dy − m0)/(m1 − m0) (t = 0 when m1 = m0). With n colors,
+s = t·(n−1), k = min(⌊s⌋, n−2), f = s − k: colors k and k+1 are mixed by f,
+alpha a = a0 + (a1−a0)·f, each channel (c0·a0 + (c1·a1 − c0·a0)·f)/a
+rounded (plain c0 + (c1−c0)·f when a0 = a1; a that rounds to 0 =
+transparent). So the first and last corner pixels along d get the first and
+last color exactly, and a gradient to `transparent` keeps its color. `rect`
+spans the whole rectangle (also where clipped; outlines take the color of
+their pixels), counted in the image. `paint_face` spans each face's
+rectangle in the face's own frame (the shading frame: world up = top;
+up/down faces use their own top edge), and shading, noise and border apply
+on top. `line` and `flood_fill` take one color (a list is INVALID_OP).
+
 | op | fields | notes |
 |---|---|---|
 | `create` | `name` (req, resource name), `width`/`height` (default model TexW/TexH; 1..4096), `fill` (default transparent), `path` (workspace-relative; default Env.TexturePath), `as` | INVALID_OP if another texture of the model has the path, or the file already exists (Env.Exists). Per-face models: every enabled face with texture "" gets the new texture. Line: `+ t2 overlay 64x64 at <path>`. |
 | `resize` | `width`, `height`, `mode` ("canvas" default: keep pixels at top-left, crop/extend with transparent; "scale": nearest neighbour), `texture_size` (bool; default true in canvas mode when the texture's old size equals the model UV space, false in scale mode) | When texture_size is true the model's TexW/TexH become the new size. |
 | `palette` | `set` ({name: color}), `remove` ([names]) | Names `^[a-z][a-z0-9_]*$`, <= 32 chars. |
 | `pixels` | either `points` [[x,y,color], ...] or `x`,`y`,`rows` (strings) + `key` ({char: color}) | In rows, `.` = leave unchanged; every other char must be in key. Same grid format as read_region output. |
-| `rect` | `x`,`y`,`w`,`h`,`color`, `fill` (default true; false = 1 px outline) | |
+| `rect` | `x`,`y`,`w`,`h`,`color` (one color, or a gradient list), `angle` (gradients only; default 180), `fill` (default true; false = 1 px outline) | Gradients: see above. |
 | `line` | `x1`,`y1`,`x2`,`y2`,`color` | Bresenham, 1 px. |
 | `flood_fill` | `x`,`y`,`color`, `tolerance` (0..255 max channel difference, default 0), `contiguous` (default true; false = all matching pixels) | 4-connected. |
-| `paint_face` | `cube` (req), `faces` ("all" default, or array of directions), `color` (req, base), `shading` ("flat", "gradient", "bevel", "face"; default "flat"), `noise` (0..1, default 0), `border` (color string, or {"color":c,"width":n}; default none), `seed` (int; default derived from cube ID and face) | Paints the face's UV rectangle (pixels = UV × image/UV-space scale; normalized; empty rects skipped). gradient: lighter top row → darker bottom row (±12%), using the face's world-up when the UV is flipped vertically; bevel: 1 px lighter top/left, darker bottom/right edge; face: brightness by direction (up +10%, down −25%, east/west −10%, north/south −5%). noise: deterministic per-pixel brightness jitter up to ±noise×20%. border drawn inside the rect. Result.Touched gets the cube ID. Entity models use texture 0. |
+| `paint_face` | `cube` (req), `faces` ("all" default, or array of directions), `color` (req, base; or a gradient list), `angle` (gradients only; default 180), `shading` ("flat", "gradient", "bevel", "face"; default "flat"), `noise` (0..1, default 0), `border` (color string, or {"color":c,"width":n}; default none), `seed` (int; default derived from cube ID and face) | Paints the face's UV rectangle (pixels = UV × image/UV-space scale; normalized; empty rects skipped). gradient: lighter top row → darker bottom row (±12%), using the face's world-up when the UV is flipped vertically; bevel: 1 px lighter top/left, darker bottom/right edge; face: brightness by direction (up +10%, down −25%, east/west −10%, north/south −5%). noise: deterministic per-pixel brightness jitter up to ±noise×20%. border drawn inside the rect. Result.Touched gets the cube ID. Entity models use texture 0. |
 | `read_region` | `x`,`y`,`w`,`h` (w*h <= 4096) | Read-only. Output block (Result.Output) — see below. |
 
 read_region output format (one string):
@@ -595,8 +614,17 @@ Layout (doc/images/editor-layout.png, Blockbench-like):
   760 px or narrower).
 - Edit tools: move (V), resize (S), rotate (R), pivot (P); Space swaps to
   the previous tool. Paint tools: pen (B), eraser (E), shape U (cycles line
-  ↔ rect), fill (F, Tsumiki's own), eyedropper (K, Tsumiki's own; holding
-  Alt while painting picks colors temporarily).
+  ↔ rect), fill (F, Tsumiki's own), gradient (no key, like Blockbench),
+  eyedropper (K, Tsumiki's own; holding Alt while painting picks colors
+  temporarily). Gradient: the pixels a fill from the start pixel would
+  cover (tolerance 0, 4-connected) get a smooth gradient (the server's
+  mixing) from the primary color at the start pixel to the secondary color
+  at the end pixel (right button: reversed), projected on the drag and
+  clamped (before the start = start color, past the end = end color); Shift
+  = 45° steps; redrawn on every move, committed on release, Esc cancels; a
+  release without moving changes nothing. It is sent as one `pixels` op with
+  the changed pixels (label "{tex} にグラデーションを描画" / "Gradient on
+  {tex}").
 - Shortcuts (Ctrl = Cmd on macOS, Delete = Backspace on macOS): undo
   Ctrl+Z, redo Ctrl+Y and Ctrl+Shift+Z, copy/cut/paste Ctrl+C/X/V (parts),
   duplicate Ctrl+D, delete Delete, rename F2, select all Ctrl+A, invert

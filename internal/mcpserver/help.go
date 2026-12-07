@@ -110,6 +110,9 @@ Texture
 - Flat base colors with crisp details read better than random noise: bricks and mortar lines, planks and
   nails, cracks, rune glyphs, rivets, highlights on edges, a few dark pixels in corners. Keep paint_face noise
   low (0.1 to 0.2) and use it only on large rough surfaces.
+- Smooth gradients (a list of colors in paint_face or rect) suit things that glow or flow: flames, crystals,
+  lamps, liquids in a bottle, sky, magic, and the sheen of polished metal. Keep stone, wood and cloth to flat
+  ramps with patterns; paint a gradient first and draw details over it (writes replace pixels).
 - Contrast: what should catch the eye (glowing runes, gems, eyes, a lamp's light) needs much brighter or
   more saturated colors than its surroundings.
 - Faces that should look different need their own UV rectangles: per-face UV models set faces uv (help uv).
@@ -277,6 +280,10 @@ texture tool: ops (array, required), texture, label, model
 - Coordinates are integer image pixels, (0,0) = top-left. Drawing is clipped to the image (with a warning).
 - Colors: "#rrggbb", "#rrggbbaa", "#rgb", "transparent", or a palette name of that texture. A write replaces
   the pixel (no blending).
+- Gradients: rect and paint_face also take a list of 2 to 16 colors in "color", spread evenly and blended
+  smoothly, with "angle" in degrees as in CSS (0 = toward the top, 90 = toward the right, 180 = toward the
+  bottom, the default: the first color at the top). The first and last pixels get the first and last color
+  exactly. Repeat a color to keep it flat over a stretch; "transparent" fades out without darkening.
 - Image size vs texture space: UVs are in the model's texture space, the image may be larger (a 32x32 image on
   a 16x16 space has 2x2 pixels per UV unit; query textures shows both). paint_face converts for you.
 - The result: "[model] ok (rev N): K ops", one line per texture drawn on ("t1: 3 ops, 212 px changed in
@@ -303,15 +310,22 @@ pixels points | x y rows key
   points: [[x,y,color], ...]. Or a grid: x, y = top-left, rows = one string per row, key maps each character
   to a color, and "." leaves the pixel unchanged (the read_region format).
   {"op":"pixels","x":2,"y":3,"rows":["aab","a.b"],"key":{"a":"#ffffff","b":"fur"}}
-rect x y w h color [fill]
+rect x y w h color [angle] [fill]
   fill default true; false draws a 1 px outline.  {"op":"rect","x":0,"y":0,"w":16,"h":4,"color":"#3a2a1a"}
+  color may be a list of 2 to 16 colors (a gradient over the whole rectangle, also where it is clipped; an
+  outline gets the colors of its pixels); angle is counted in the image (0 = up).
+  {"op":"rect","x":0,"y":8,"w":16,"h":8,"color":["#6bbf3a","#6bbf3a","#7a5232"]}
 line x1 y1 x2 y2 color
   A 1 px Bresenham line, both ends included.
 flood_fill x y color [tolerance] [contiguous]
   Fills the 4-connected area of pixels like (x,y): tolerance 0..255 is the largest allowed channel
   difference (default 0); contiguous false fills every such pixel of the image.
-paint_face cube color [faces] [shading] [noise] [border] [seed]
+paint_face cube color [angle] [faces] [shading] [noise] [border] [seed]
   Paints the UV rectangles of a cube's faces (faces: "all" default, one direction, or an array).
+  color may be a list of 2 to 16 colors: a gradient on each face, with angle counted as the face is seen
+  from outside with the world's up at the top (up/down faces: their north/south edge at the top), so 180
+  (default) puts the first color at the top on every side. Shading and noise apply on top, the border last.
+  shading changes the brightness of one color; a list of colors changes the color itself.
   shading: "flat" (default); "gradient" (12% lighter at the top row to 12% darker at the bottom row, top = the
   face's highest edge in the world); "bevel" (1 px lighter top/left and darker bottom/right edges); "face"
   (by direction: up +10%, down -25%, east/west -10%, north/south -5%). noise 0..1: a deterministic
@@ -319,6 +333,7 @@ paint_face cube color [faces] [shading] [noise] [border] [seed]
   (help quality). border: a color or {"color":c,"width":n}, drawn inside the rectangle. seed changes the
   noise pattern (default: from the cube and face).
   {"op":"paint_face","cube":"c1","color":"#8b5a2b","shading":"gradient","noise":0.15,"border":"#5c3a1a"}
+  {"op":"paint_face","cube":"c3","faces":["north","east","south","west"],"color":["#8fe9ff","#5a3cc0"]}
 read_region x y w h  (w*h <= 4096; read-only)
   A grid of the pixels: "." = transparent, other colors get a-z A-Z 0-9 in order of appearance (two-character
   tokens separated by spaces beyond 62 colors), with a key line (palette names in parentheses):

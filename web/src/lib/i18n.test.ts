@@ -67,7 +67,7 @@ describe('string tables', () => {
       ...['box', 'per_face'].map((m) => `uvMode.${m}`),
       ...['free', 'claude', 'human'].map((h) => `holder.${h}`),
       ...['textured', 'solid', 'wireframe'].map((d) => `display.${d}`),
-      ...['move', 'resize', 'rotate', 'pivot', 'pen', 'eraser', 'fill', 'picker', 'line', 'rect'].map((x) => `tool.${x}`),
+      ...['move', 'resize', 'rotate', 'pivot', 'pen', 'eraser', 'fill', 'gradient', 'picker', 'line', 'rect'].map((x) => `tool.${x}`),
       ...['edit', 'paint'].map((m) => `mode.${m}`),
     ];
     for (const k of dynamic) expect(hasKey(k), k).toBe(true);

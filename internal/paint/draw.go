@@ -247,7 +247,11 @@ func (s *state) opRect(a *args) error {
 	if err != nil {
 		return err
 	}
-	c, err := s.colorOf(a, "color", t)
+	cf, err := colorFieldOf(a)
+	if err != nil {
+		return err
+	}
+	colors, err := cf.resolve(a, t)
 	if err != nil {
 		return err
 	}
@@ -266,8 +270,15 @@ func (s *state) opRect(a *args) error {
 	if clip != full {
 		s.warnf(a, "%s clipped to %s (the image of %s is %s)", rectString(full), rectString(clip), t.ID, sizeString(iw, ih))
 	}
+	// A gradient spans the whole rectangle, also where it is clipped.
+	paint := func(r image.Rectangle) { cv.fillRect(r, colors[0]) }
+	if cf.gradient() {
+		g := newGradientFill(colors, cf.angle, w, h)
+		at := func(px, py int) color.NRGBA { return g.at(px-x, py-y) }
+		paint = func(r image.Rectangle) { cv.paintRect(r, at) }
+	}
 	if fill {
-		cv.fillRect(clip, c)
+		paint(clip)
 		return nil
 	}
 	for _, edge := range [4]image.Rectangle{
@@ -276,7 +287,7 @@ func (s *state) opRect(a *args) error {
 		image.Rect(full.Min.X, full.Min.Y, full.Min.X+1, full.Max.Y), // left
 		image.Rect(full.Max.X-1, full.Min.Y, full.Max.X, full.Max.Y), // right
 	} {
-		cv.fillRect(edge.Intersect(clip), c)
+		paint(edge.Intersect(clip))
 	}
 	return nil
 }

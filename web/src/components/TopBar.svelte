@@ -34,6 +34,7 @@
     { tool: 'line', icon: 'line', key: 'U' },
     { tool: 'rect', icon: 'rect', key: 'U' },
     { tool: 'fill', icon: 'fill', key: 'F' },
+    { tool: 'gradient', icon: 'gradient', key: '' },
     { tool: 'picker', icon: 'picker', key: 'K' },
   ];
   const DISPLAYS: { mode: DisplayMode; icon: IconName }[] = [
@@ -42,7 +43,7 @@
     { mode: 'wireframe', icon: 'wire' },
   ];
 
-  const withKey = (name: string, key: string) => t('toolbar.withKey', { name, key: keyLabel(key, mac) });
+  const withKey = (name: string, key: string) => (key ? t('toolbar.withKey', { name, key: keyLabel(key, mac) }) : name);
 
   const can = $derived(editor.canEdit);
   const undoTitle = $derived(

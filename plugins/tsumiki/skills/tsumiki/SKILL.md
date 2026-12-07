@@ -45,6 +45,8 @@ made in one go and looked at once is rarely good.
 5. Textures: `texture` op `create`, then the base color of each material
    (`paint_face`) and crisp details (`pixels`/`rect`/`line`/`flood_fill`):
    a ramp of 3–4 shades per material, light from above, little or no noise.
+   Smooth gradients (a list of colors in `paint_face`/`rect` `color`, with
+   `angle`) suit glowing or flowing parts: flames, crystals, liquids, magic.
    Look with `render` `view: "sheet"` and `show: "uv"`, fix, look again.
    `read_region` returns a small palette grid. Entity models use Box UV: run
    `edit` op `auto_uv` when parts overlap on the texture (`query` what

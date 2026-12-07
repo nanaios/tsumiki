@@ -1,5 +1,5 @@
 // Painting on a texture with the editor's paint tools (pen, eraser, fill,
-// eyedropper, line, rectangle). Used by both the 2D UV panel and the 3D
+// gradient, eyedropper, line, rectangle). Used by both the 2D UV panel and the 3D
 // viewport: both convert the pointer position to integer pixel coordinates
 // of a texture image and call these functions.
 //
@@ -14,11 +14,15 @@
 //           button 2 = editor.color2      -> {"op":"pixels","points":[[x,y,c],...]}
 //   eraser  the same with transparent     -> {"op":"pixels",...}
 //   fill    4-connected flood fill, tolerance 0 -> {"op":"flood_fill",x,y,color}
+//   gradient  the pixels a fill from the start would cover get a smooth
+//           gradient from the start pixel (editor.color; button 2:
+//           editor.color2) to the pointer (the other color), Shift = 45°
+//           steps; no move = no change   -> {"op":"pixels",...} (changed pixels)
 //   picker  sets editor.color (button 0) or editor.color2 (button 2); sends nothing
 //   line    1 px Bresenham line, Shift = 45° steps -> {"op":"line",x1,y1,x2,y2,color}
 //   rect    1 px outline, or filled when uvState.fillShapes; Shift = square
 //                                         -> {"op":"rect",x,y,w,h,color,fill}
-// Line and rectangle previews are redrawn from a snapshot on every move.
+// Line, rectangle and gradient previews are redrawn on every move.
 // Pixel writes replace the pixel (no blending) and are clipped to the image,
 // exactly like the server's texture operations (internal/paint).
 
@@ -278,6 +282,41 @@ export function floodRegion(grid: PixelGrid, x: number, y: number, tolerance = 0
   return { mask, count, bounds: count > 0 ? { x0: bx0, y0: by0, x1: bx1, y1: by1 } : null };
 }
 
+/**
+ * The color at t (0..1) between c0 and c1 (doc/gradient-study.md): each RGB
+ * channel mixed linearly, weighted by alpha, so a gradient to transparent
+ * keeps its color. t <= 0 gives c0 and t >= 1 gives c1 exactly; a fully
+ * transparent result is (0,0,0,0). The same mixing as the server's
+ * gradients (internal/paint/gradient.go).
+ */
+export function mixRGBA(c0: RGBA, c1: RGBA, t: number): RGBA {
+  if (!(t > 0)) return c0;
+  if (t >= 1) return c1;
+  const a0 = c0[3];
+  const a1 = c1[3];
+  const a = a0 + (a1 - a0) * t;
+  const alpha = Math.round(a);
+  if (alpha <= 0) return [0, 0, 0, 0];
+  const ch = (k: number): number => {
+    const v = a0 === a1 ? c0[k] + (c1[k] - c0[k]) * t : (c0[k] * a0 + (c1[k] * a1 - c0[k] * a0) * t) / a;
+    return Math.max(0, Math.min(255, Math.round(v)));
+  };
+  return [ch(0), ch(1), ch(2), Math.min(255, alpha)];
+}
+
+/**
+ * Where pixel (px, py) lies on a gradient dragged from (sx, sy) to (ex, ey):
+ * its projection on the drag, 0 at the start pixel and 1 at the end pixel,
+ * clamped to 0..1 (0 when both are the same pixel).
+ */
+export function gradientT(sx: number, sy: number, ex: number, ey: number, px: number, py: number): number {
+  const vx = ex - sx;
+  const vy = ey - sy;
+  const len2 = vx * vx + vy * vy;
+  if (len2 === 0) return 0;
+  return Math.max(0, Math.min(1, ((px - sx) * vx + (py - sy) * vy) / len2));
+}
+
 /** A texture operation produced by a stroke (see help topic texture.ops). */
 export type TextureOp =
   | { op: 'pixels'; points: [number, number, string][] }
@@ -290,13 +329,15 @@ export type StrokeTool = Exclude<PaintTool, 'picker'>;
 
 export interface StrokeOptions {
   tool: StrokeTool;
-  /** The color to draw with ("#rrggbb", "#rrggbbaa", ...); ignored by the eraser. */
+  /** The color to draw with ("#rrggbb", "#rrggbbaa", ...); ignored by the eraser. Gradient: the start color. */
   color: string;
+  /** Gradient: the end color (default: transparent). */
+  color2?: string;
   /** Pen and eraser brush size in pixels (default 1). */
   brushSize?: number;
   /** Rectangles are filled instead of 1 px outlines. */
   fillShapes?: boolean;
-  /** Shift is held: lines snap to 45° steps, rectangles become squares. */
+  /** Shift is held: lines and gradients snap to 45° steps, rectangles become squares. */
   shift?: boolean;
 }
 
@@ -322,6 +363,10 @@ export class Stroke {
   readonly color: string;
   readonly grid: PixelGrid;
   private readonly rgba: RGBA;
+  /** Gradient: the end color. */
+  private readonly rgba2: RGBA;
+  /** Gradient: the pixels it paints (a fill from the start pixel); null for other tools. */
+  private readonly region: FloodRegion | null = null;
   /** The pixels before the stroke. */
   private readonly before: Uint8ClampedArray;
   private readonly brush: number;
@@ -344,8 +389,15 @@ export class Stroke {
   constructor(grid: PixelGrid, opts: StrokeOptions, x: number, y: number) {
     const c = strokeRGBA(opts.tool, opts.color);
     if (!c) throw new Error(`invalid color ${JSON.stringify(opts.color)}`);
+    let c2: RGBA = CLEAR;
+    if (opts.tool === 'gradient' && opts.color2 !== undefined) {
+      const p = strokeRGBA(opts.tool, opts.color2);
+      if (!p) throw new Error(`invalid color ${JSON.stringify(opts.color2)}`);
+      c2 = p;
+    }
     this.tool = opts.tool;
     this.rgba = c;
+    this.rgba2 = c2;
     this.color = formatColor(c);
     this.grid = grid;
     this.before = grid.pixels.slice();
@@ -363,6 +415,10 @@ export class Stroke {
       case 'fill':
         this.fill(x, y);
         break;
+      case 'gradient':
+        // Nothing to draw until the pointer moves away from the start.
+        this.region = floodRegion(grid, x, y, 0, true);
+        break;
       default:
         this.drawShape();
     }
@@ -378,12 +434,12 @@ export class Stroke {
     return [this.start[0], this.start[1]];
   }
 
-  /** Line/rect: the end point after the Shift constraint. */
+  /** Line/rect/gradient: the end point after the Shift constraint. */
   get shapeEnd(): Point {
     const [x0, y0] = this.start;
     const [x1, y1] = this.end;
     if (!this.shift) return [x1, y1];
-    return this.tool === 'line' ? constrainLine(x0, y0, x1, y1) : constrainSquare(x0, y0, x1, y1);
+    return this.tool === 'rect' ? constrainSquare(x0, y0, x1, y1) : constrainLine(x0, y0, x1, y1);
   }
 
   /** Continues the stroke at pixel (x, y). Returns whether pixels of the grid changed. */
@@ -408,8 +464,13 @@ export class Stroke {
       default:
         if (this.end[0] === x && this.end[1] === y) return false;
         this.end = [x, y];
-        return this.drawShape();
+        return this.redraw();
     }
+  }
+
+  /** Line/rect/gradient: draws the preview for the current end point. */
+  private redraw(): boolean {
+    return this.tool === 'gradient' ? this.drawGradient() : this.drawShape();
   }
 
   /** The pointer left the texture: the next move starts a new segment (pen, eraser). */
@@ -421,7 +482,7 @@ export class Stroke {
   setShift(shift: boolean): boolean {
     if (shift === this.shift) return false;
     this.shift = shift;
-    return this.tool === 'line' || this.tool === 'rect' ? this.drawShape() : false;
+    return this.tool === 'line' || this.tool === 'rect' || this.tool === 'gradient' ? this.redraw() : false;
   }
 
   /** Restores every pixel the stroke changed. The stroke then changes nothing. */
@@ -442,6 +503,8 @@ export class Stroke {
         return { op: 'pixels', points: [...this.painted.values()].map(([x, y]) => [x, y, this.color]) };
       case 'fill':
         return { op: 'flood_fill', x: this.start[0], y: this.start[1], color: this.color };
+      case 'gradient':
+        return { op: 'pixels', points: this.changedPoints() };
       case 'line': {
         const [x2, y2] = this.shapeEnd;
         return { op: 'line', x1: this.start[0], y1: this.start[1], x2, y2, color: this.color };
@@ -454,11 +517,10 @@ export class Stroke {
     }
   }
 
-  /** Writes the stroke color to pixel i. Returns whether the grid changed. */
-  private put(i: number): boolean {
+  /** Writes the stroke color (or c) to pixel i. Returns whether the grid changed. */
+  private put(i: number, c: RGBA = this.rgba): boolean {
     const p = this.grid.pixels;
     const b = this.before;
-    const c = this.rgba;
     const o = i * 4;
     if (b[o] !== c[0] || b[o + 1] !== c[1] || b[o + 2] !== c[2] || b[o + 3] !== c[3]) this.differs = true;
     if (p[o] === c[0] && p[o + 1] === c[1] && p[o + 2] === c[2] && p[o + 3] === c[3]) return false;
@@ -559,12 +621,68 @@ export class Stroke {
     }
     return wrote;
   }
+
+  /**
+   * Gradient: paints the region from the start color at the start pixel to
+   * the end color at the end point (Shift-constrained); pixels before the
+   * start keep the start color and those past the end the end color. With
+   * the end on the start pixel the region shows its pixels from before.
+   */
+  private drawGradient(): boolean {
+    const r = this.region;
+    const b = r?.bounds;
+    if (!r || !b) return false;
+    const [sx, sy] = this.start;
+    const [ex, ey] = this.shapeEnd;
+    if (sx === ex && sy === ey) {
+      const wrote = this.shape !== null;
+      if (this.shape) this.restore(this.shape);
+      this.shape = null;
+      this.differs = false;
+      return wrote;
+    }
+    this.differs = false;
+    let wrote = false;
+    const w = this.grid.width;
+    for (let py = b.y0; py <= b.y1; py++) {
+      for (let px = b.x0; px <= b.x1; px++) {
+        const i = py * w + px;
+        if (!r.mask[i]) continue;
+        if (this.put(i, mixRGBA(this.rgba, this.rgba2, gradientT(sx, sy, ex, ey, px, py)))) wrote = true;
+      }
+    }
+    this.shape = { ...b };
+    this.grow(b);
+    return wrote;
+  }
+
+  /** Gradient: the pixels of the region whose color changed, with their new colors, row by row. */
+  private changedPoints(): [number, number, string][] {
+    const out: [number, number, string][] = [];
+    const r = this.region;
+    const b = r?.bounds;
+    if (!r || !b) return out;
+    const w = this.grid.width;
+    const p = this.grid.pixels;
+    const before = this.before;
+    for (let py = b.y0; py <= b.y1; py++) {
+      for (let px = b.x0; px <= b.x1; px++) {
+        const i = py * w + px;
+        const o = i * 4;
+        if (!r.mask[i]) continue;
+        if (p[o] === before[o] && p[o + 1] === before[o + 1] && p[o + 2] === before[o + 2] && p[o + 3] === before[o + 3]) continue;
+        out.push([px, py, formatColor([p[o], p[o + 1], p[o + 2], p[o + 3]])]);
+      }
+    }
+    return out;
+  }
 }
 
 const LABELS: Record<StrokeTool, StrKey> = {
   pen: 'label.pen',
   eraser: 'label.eraser',
   fill: 'label.fill',
+  gradient: 'label.gradient',
   line: 'label.line',
   rect: 'label.rect',
 };
@@ -657,12 +775,16 @@ export function paintBegin(pos: PixelPos, info: PointerInfo): void {
     return;
   }
   if (!editor.canEdit) return;
+  // The right button draws with the secondary color (a gradient: from the
+  // secondary color to the primary one).
   const color = info.button === 2 ? editor.color2 : editor.color;
+  const color2 = info.button === 2 ? editor.color : editor.color2;
   if (!strokeRGBA(tool, color)) return;
-  if (tool === 'fill' && !buf.inside(x, y)) return;
+  if (tool === 'gradient' && !strokeRGBA(tool, color2)) return;
+  if ((tool === 'fill' || tool === 'gradient') && !buf.inside(x, y)) return;
   const stroke = new Stroke(
     gridOf(buf),
-    { tool, color, brushSize: editor.brushSize, fillShapes: uvState.fillShapes, shift: info.shift },
+    { tool, color, color2, brushSize: editor.brushSize, fillShapes: uvState.fillShapes, shift: info.shift },
     x,
     y,
   );
