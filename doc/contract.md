@@ -122,7 +122,19 @@ Key facts:
   corners TL,TR,BR,BL seen from outside get UV corners [x1,y1],[x2,y1],
   [x2,y2],[x1,y2]; up has its top edge toward north (-Z), down toward
   south (+Z); north is seen from -Z (its left is +X).
-- `m.Doc()` is the JSON document (same field names as `web/src/lib/types.ts`).
+- **Display settings** (block/item; `model/display.go`): the transforms of
+  the display slots (`model.DisplaySlots`: thirdperson_righthand,
+  thirdperson_lefthand, firstperson_righthand, firstperson_lefthand, head,
+  gui, ground, fixed, on_shelf) stay in Model.Extra["display"] as
+  Blockbench stores them; read and write them only with `m.Display()` (the
+  slots set; missing values = rotation 0, translation 0, scale 1) and
+  `m.SetDisplay(slot, *DisplayTransform)` (nil removes the slot; slots are
+  written in DisplaySlots order, other keys of a slot and unknown slots are
+  kept). `m.FrontGUILight()`/`SetFrontGUILight` keep the preserved
+  `front_gui_light` flag; `m.ParentModel()` reads the preserved `parent`.
+- `m.Doc()` is the JSON document (same field names as `web/src/lib/types.ts`);
+  block/item models add `display` (the slots set, omitted when none),
+  `parent_model` (omitted when unset) and `gui_light` ("front" or omitted).
 - Colors: `model.ParseColor` (#rgb, #rgba, #rrggbb, #rrggbbaa, transparent),
   `model.FormatColor`, `model.ResolveColor` (palette names).
 - Names: `model.ValidResourceName` for new model and texture names
@@ -152,7 +164,8 @@ in the same batch with `"as": "$name"`. Vectors are `[x,y,z]` numbers (finite).
 | `reparent` | `ids`, `parent` ("" = root), `index` (optional) | Coordinates do not change (they are absolute). Cycles → INVALID_OP. |
 | `mirror_copy` | `ids`, `axis` ("x" default, "y", "z"), `center` (plane coordinate, default 0), `rename` (default true), `as` | Copies mirrored across the plane: cube from' = 2c - (from+size), origin' = 2c - origin on that axis; rotation components of the other two axes negate (x-axis mirror negates rot y and z); groups mirror recursively (origin, rotation). Box UV: copy's `mirror` toggles. Per-face: east/west (or up/down, north/south) faces swap and UVs flip horizontally. rename swaps left/right tokens: left↔right, Left↔Right, LEFT↔RIGHT, _l↔_r, l_↔r_ (whole-token match, e.g. "ear_l"→"ear_r", "left_leg"→"right_leg"); names without tokens get "_mirror". |
 | `auto_uv` | `ids` (default: all cubes) | Box mode: PackBoxUV (listed cubes get new non-overlapping offsets, other cubes stay; fails with INVALID_OP naming the needed texture size when they do not fit). Per-face: reset the listed cubes' face UVs to the Minecraft default UVs. |
-| `set_model` | `name`, `texture_size` ([w,h], integers 1..4096) | Changes the model's name / UV space. |
+| `set_model` | `name`, `texture_size` ([w,h], integers 1..4096), `gui_light` ("side" or "front"; block/item) | Changes the model's name / UV space / GUI light. Result token `gui_light(front)`. |
+| `set_display` | `slot` (req, one of `model.DisplaySlots`), `rotation`, `translation` (each component -80..80), `scale` (each -4..4) — components may be null = keep — or `reset: true` alone | Block/item only (entity → INVALID_OP). A slot not set yet starts from rotation 0, translation 0, scale 1 (not the parent's values). reset removes the slot. Touches no part. Result line `~ display gui rotation(30,225,0) translation(0,0,0) scale(0.625,0.625,0.625)` or `~ display gui reset (the parent model's transform applies)`, once per slot, none when the slot ends as it was. |
 
 Default per-face UVs (Minecraft's default, in 0..16 block units then scaled
 by TexW/16, TexH/16 and clamped to the UV space): with f=from, t=from+size:
@@ -334,7 +347,10 @@ Tool input schemas (all fields optional unless noted; use Go structs with
     `g1 head  pivot(0,24,0)` and `  c1 skull   8x8x8  at(-4,24,-4)  uv(0,0)`
     (uv only in box mode; append `rot(x,y,z)` when non-zero, `inflate(n)`,
     `mirror`, `shade(false)`, `light_emission(n)`, `hidden`), then
-    `textures: t1 wolf 64x64, ...`. 200 lines per page. `ids` limits the
+    `textures: t1 wolf 64x64, ...`, then for block/item models `display:
+    gui rot(30,225,0) move(0,0,0) scale(0.625,0.625,0.625); others from the
+    parent minecraft:block/block` (or `every slot from the parent ...`;
+    `; gui_light front` when set). 200 lines per page. `ids` limits the
     outline to those subtrees; `depth` limits depth.
   - element: one compact JSON object per line for each id (fields of
     model.Doc; `fields` filters; `to` is accepted as a computed field, and
@@ -366,8 +382,12 @@ Tool input schemas (all fields optional unless noted; use Go structs with
   `EventRender`, with the angles from `render.Camera` (the sheet: its first
   view, iso). It changes nothing (no revision, no history).
 - `help`: `topic`. Topics: `workflow`, `quality`, `coords`, `kinds`,
-  `model`, `query`, `edit`, `edit.ops`, `texture`, `texture.ops`, `render`,
-  `uv`, `lock`, `errors`, `export`, `export.json`, `export.java`, `editor`.
+  `model`, `query`, `edit`, `edit.ops`, `display`, `texture`, `texture.ops`,
+  `render`, `uv`, `lock`, `errors`, `export`, `export.json`, `export.java`,
+  `editor`. `display` explains the slots, the order the game applies a
+  transform in, mirrored left hands, the parent's values for unset slots
+  (minecraft:block/block's) and Minecraft's item/generated and
+  item/handheld values for comparison.
   Unknown/empty → the index with one line per topic. Texts must be complete
   and accurate for this contract (they are the only documentation Claude
   gets), concise. `workflow` builds in steps (block out → render sheet →
@@ -464,7 +484,8 @@ Minecraft 1.21.x block/item model JSON:
 - `{"parent": <model Extra "parent" if set, else "minecraft:block/block">,
   "textures": {"0": "<modid>:block/<name>", ..., "particle": <first>},
   "elements": [...], "display": <model Extra "display" if set>}`; also
-  `ambientocclusion` if set in Extra. No `texture_size`. Optional
+  `ambientocclusion` if set in Extra and `"gui_light": "front"` when
+  `m.FrontGUILight()`. No `texture_size`. Optional
   `"credit": "Made with Tsumiki"`.
 - Texture reference: path under `<assets_dir>/<modid>/textures/` →
   `<modid>:<rest without .png>`; otherwise INVALID_OP.
@@ -586,12 +607,38 @@ that picks the table with `lang` imported from `../lib/i18n`.
 
 Layout (doc/images/editor-layout.png, Blockbench-like):
 ```
-┌ top bar: model id · menu (save, export JSON) · mode: edit | paint · tools · undo/redo ┐
+┌ top bar: model id · menu (save, export JSON) · mode: edit | paint | display · tools · undo/redo ┐
 ├ lock band: "Claude が編集中：<label>" [強制解除…] | "あなたが編集中 (あと N 秒)" | "空き"   ┤
 ├ outliner (left, ~240px) │ 3D viewport (center) │ properties (right top, ~320px)       ┤
 │                         │                      │ UV / texture panel (right bottom)    │
 └ status bar: 選択中：c3 torso · ロック：Claude · 保存済み            [Claude に渡す]        ┘
 ```
+- Display tab (mode `display`, 見え方; block and item models only, the
+  button is disabled for entities): the right column shows
+  `components/DisplayPanel.svelte` instead of properties and the UV panel:
+  the nine slots (`editor.displaySlot`, default thirdperson_righthand; a
+  dot marks slots the model sets), rotation / translation / scale of the
+  selected slot as the game uses it (`lib/display.ts` `resolveDisplay`:
+  the model's slot, else for a left hand the model's right hand, else the
+  parent's — minecraft:block/block, item/generated and item/handheld are
+  known; other minecraft: block and item models count as block/block and
+  item/generated; other parents are unknown and unset slots show the
+  identity), where the values come from, "Remove" (reset), "Copy the right
+  hand" on left hands, the GUI light (set_model gui_light) on the
+  inventory slot, and presets (block/block, item/generated, item/handheld
+  written into every slot but on_shelf). Editing one number writes the
+  whole slot (set_display with all three vectors), so values shown from the
+  parent become the model's. The 3D view (`viewport/displayscene.ts`)
+  draws the model where the game does for the slot — centered on (8,8,8),
+  scaled, turned (Rx·Ry·Rz), moved, left hands mirrored, then placed by the
+  slot's renderer chain (player arm in the item pose, first-person hand at
+  (±0.56, -0.52, -0.72) blocks with a 70° camera kept 16:9 wide, head at
+  0.625, item frame at 0.5 turned 180°, dropped item at the middle of its
+  bobbing, inventory slot from the south; the shelf is approximate) — among
+  plain stand-ins (no game textures), with a camera per slot; the inventory
+  and first person cameras are fixed, the others orbit. No picking,
+  selection outlines, gizmo or following there; leaving the tab restores
+  the previous camera.
 - Lock band always visible; colors: claude = --claude-bg, human =
   --human-bg, free = --free-bg. While Claude holds the lock, every editing
   control is disabled (`editor.canEdit` false) but selection and camera

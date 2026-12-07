@@ -511,13 +511,26 @@ func (b *batch) reparent(a *args) error {
 
 // setModel implements set_model.
 func (b *batch) setModel(a *args) error {
-	if err := a.allow("name", "texture_size"); err != nil {
+	if err := a.allow("name", "texture_size", "gui_light"); err != nil {
 		return err
 	}
-	if !a.has("name") && !a.has("texture_size") {
-		return a.errf(`nothing to change: give "name" and/or "texture_size"`)
+	if !a.has("name") && !a.has("texture_size") && !a.has("gui_light") {
+		return a.errf(`nothing to change: give "name", "texture_size" and/or "gui_light"`)
 	}
 	m := b.m
+	light, ok, err := a.str("gui_light")
+	if err != nil {
+		return err
+	}
+	if ok {
+		if m.Kind == model.KindEntity {
+			return a.errf(`"gui_light" is for block and item models`)
+		}
+		if light != "side" && light != "front" {
+			return a.errf(`"gui_light" must be "side" (the default, lit like a block) or "front" (lit from the front, like a flat item), got %q`, light)
+		}
+		m.SetFrontGUILight(light == "front")
+	}
 	name, ok, err := a.partName("name")
 	if err != nil {
 		return err

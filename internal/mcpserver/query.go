@@ -217,10 +217,44 @@ func outlineResult(m *model.Model, a QueryArgs) *mcp.CallToolResult {
 	}
 	lines = append(lines, outlineLines(m, items[from:to])...)
 	lines = append(lines, "textures: "+textureList(m))
+	if m.Kind != model.KindEntity {
+		lines = append(lines, "display: "+displaySummary(m))
+	}
 	if page < pages {
 		lines = append(lines, fmt.Sprintf("next page: query page %d", page+1))
 	}
 	return linesResult(lines)
+}
+
+// displaySummary lists the display slots a block or item model sets:
+// "gui rot(30,225,0) move(0,0,0) scale(0.625,0.625,0.625); others from the
+// parent minecraft:block/block", plus "; gui_light front" when set.
+func displaySummary(m *model.Model) string {
+	parent := m.ParentModel()
+	if parent == "" {
+		parent = "minecraft:block/block"
+	}
+	disp := m.Display()
+	var parts []string
+	for _, s := range model.DisplaySlots {
+		if t, ok := disp[s]; ok {
+			parts = append(parts, fmt.Sprintf("%s rot%s move%s scale%s", s, vecString(t.Rotation), vecString(t.Translation), vecString(t.Scale)))
+		}
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "every slot from the parent "+parent)
+	} else if len(parts) < len(model.DisplaySlots) {
+		parts = append(parts, "others from the parent "+parent)
+	}
+	if m.FrontGUILight() {
+		parts = append(parts, "gui_light front")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// vecString formats a vector as "(1,2.5,0)".
+func vecString(v model.Vec3) string {
+	return "(" + num(v[0]) + "," + num(v[1]) + "," + num(v[2]) + ")"
 }
 
 // textureList is "t1 wolf 64x64, t2 eyes 16x16" or "none".

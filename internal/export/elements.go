@@ -72,6 +72,9 @@ func (e *exporter) model() (obj, error) {
 	if ao, ok := e.ambientOcclusion(); ok {
 		doc = append(doc, kv{"ambientocclusion", ao})
 	}
+	if e.m.FrontGUILight() {
+		doc = append(doc, kv{"gui_light", "front"})
+	}
 	list := make([]any, 0, len(elems))
 	for _, el := range elems {
 		list = append(list, e.element(el, vars))

@@ -15,7 +15,7 @@
 // never overwritten.
 //
 // The output is deterministic: keys in a fixed order (credit, parent,
-// ambientocclusion, textures, elements, display), two-space indentation,
+// ambientocclusion, gui_light, textures, elements, display), two-space indentation,
 // arrays of numbers on one line and numbers in their shortest decimal form.
 // Face UVs are scaled from the model's UV space to Minecraft's 0..16, so no
 // "texture_size" is written. Texture variables are "0", "1", ... for the
@@ -24,8 +24,9 @@
 // first used texture).
 //
 // Keys the .bbmodel keeps for Minecraft are carried over: the model's
-// "parent" (default minecraft:block/block), "ambientocclusion" and
-// "display", and the cube keys "shade" (false), "light_emission" (1..15) and
+// "parent" (default minecraft:block/block), "ambientocclusion", "display"
+// (set with the set_display op) and "front_gui_light" (as "gui_light":
+// "front"), and the cube keys "shade" (false), "light_emission" (1..15) and
 // "rescale" (on rotated cubes). Cubes marked "export": false are left out.
 package export
 

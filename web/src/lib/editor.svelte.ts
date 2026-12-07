@@ -17,6 +17,7 @@ import type {
   ClaudeChange,
   Cube,
   DisplayMode,
+  DisplaySlot,
   Doc,
   EditorConfig,
   EditTool,
@@ -90,6 +91,8 @@ export class EditorState {
   /** The human selection last reported by any tab (what Claude sees). */
   sharedSelection = $state.raw<string[]>([]);
   mode = $state<Mode>('edit');
+  /** The display slot the display tab shows and edits. */
+  displaySlot = $state<DisplaySlot>('thirdperson_righthand');
   editTool = $state<EditTool>('move');
   paintTool = $state<PaintTool>('pen');
   /** Primary paint color, "#rrggbb" or "#rrggbbaa". */
@@ -407,6 +410,8 @@ export class EditorState {
   }
 
   setMode(m: Mode): void {
+    // Entity models have no display settings (they are drawn by Java code).
+    if (m === 'display' && this.doc?.kind !== 'block' && this.doc?.kind !== 'item') return;
     this.mode = m;
   }
 

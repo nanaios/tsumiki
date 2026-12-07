@@ -69,6 +69,38 @@ export interface TextureMeta {
   palette: PaletteColor[];
 }
 
+/** The display contexts of block and item models (the keys of Minecraft's "display"), in the editor's order. */
+export type DisplaySlot =
+  | 'thirdperson_righthand'
+  | 'thirdperson_lefthand'
+  | 'firstperson_righthand'
+  | 'firstperson_lefthand'
+  | 'head'
+  | 'gui'
+  | 'ground'
+  | 'fixed'
+  | 'on_shelf';
+export const DISPLAY_SLOTS: DisplaySlot[] = [
+  'thirdperson_righthand',
+  'thirdperson_lefthand',
+  'firstperson_righthand',
+  'firstperson_lefthand',
+  'head',
+  'gui',
+  'ground',
+  'fixed',
+  'on_shelf',
+];
+
+/** How the game shows the model in one display slot (lib/display.ts). */
+export interface DisplayTransform {
+  /** Degrees; around X, then Y, then Z of the turned frame (R = Rx·Ry·Rz). */
+  rotation: Vec3;
+  /** Pixels. */
+  translation: Vec3;
+  scale: Vec3;
+}
+
 /** The model structure (no pixels). Mirrors Go model.Doc. */
 export interface Doc {
   id: string;
@@ -82,6 +114,12 @@ export interface Doc {
   groups: Record<string, Group>;
   cubes: Record<string, Cube>;
   textures: TextureMeta[];
+  /** Block and item models: the display slots the model sets (missing = none). */
+  display?: Partial<Record<DisplaySlot, DisplayTransform>>;
+  /** Block and item models: the parent model (missing = unset; the export writes minecraft:block/block). */
+  parent_model?: string;
+  /** Block and item models: "front" = lit from the front in the GUI (missing = the side light). */
+  gui_light?: 'front';
 }
 
 export type LockHolder = 'free' | 'claude' | 'human';
@@ -263,7 +301,8 @@ export type ServerMessage =
 
 // ---- Editor UI state ------------------------------------------------------
 
-export type Mode = 'edit' | 'paint';
+/** The editor's tabs: shape, texture, and display settings (block and item models only). */
+export type Mode = 'edit' | 'paint' | 'display';
 export type EditTool = 'move' | 'resize' | 'rotate' | 'pivot';
 export type PaintTool = 'pen' | 'eraser' | 'fill' | 'gradient' | 'picker' | 'line' | 'rect';
 export type DisplayMode = 'textured' | 'solid' | 'wireframe';

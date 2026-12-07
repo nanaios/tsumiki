@@ -204,7 +204,7 @@ func TestHelp(t *testing.T) {
 			t.Errorf("topic %s: %d chars", topic, len(text))
 		}
 	}
-	for _, topic := range []string{"workflow", "quality", "coords", "kinds", "model", "query", "edit", "edit.ops", "texture", "texture.ops", "render", "uv", "lock", "errors", "export", "export.json", "export.java", "editor"} {
+	for _, topic := range []string{"workflow", "quality", "coords", "kinds", "model", "query", "edit", "edit.ops", "display", "texture", "texture.ops", "render", "uv", "lock", "errors", "export", "export.json", "export.java", "editor"} {
 		if Help(topic) == index {
 			t.Errorf("contract topic %s is missing", topic)
 		}
@@ -359,6 +359,21 @@ func TestModelLifecycle(t *testing.T) {
 	text, _ = callTool(t, cs, "render", map[string]any{"model": "block/stone", "view": "sheet", "size": 64})
 	mustContain(t, text, "[block/stone] rendered sheet (iso, iso back, front, top) 64px (texture)")
 	fails(t, cs, "edit", map[string]any{"model": "block/stone", "ops": []any{map[string]any{"op": "set", "id": "c2", "light_emission": 16}}}, "INVALID_OP")
+
+	// Display settings: set_display, gui_light, the outline's display line.
+	out = ok(t, cs, "query", map[string]any{"model": "block/stone"})
+	mustContain(t, out, "display: every slot from the parent minecraft:block/block")
+	out = ok(t, cs, "edit", map[string]any{"model": "block/stone", "ops": []any{
+		map[string]any{"op": "set_display", "slot": "gui", "rotation": []any{30, 45, 0}, "translation": []any{0, 0, 0}, "scale": []any{0.5, 0.5, 0.5}},
+		map[string]any{"op": "set_model", "gui_light": "front"},
+	}})
+	mustContain(t, out, "~ display gui rotation(30,45,0) translation(0,0,0) scale(0.5,0.5,0.5)", "~ model gui_light(front)")
+	out = ok(t, cs, "query", map[string]any{"model": "block/stone"})
+	mustContain(t, out, "display: gui rot(30,45,0) move(0,0,0) scale(0.5,0.5,0.5); others from the parent minecraft:block/block; gui_light front")
+	fails(t, cs, "edit", map[string]any{"ops": []any{map[string]any{"op": "set_display", "slot": "gui", "scale": []any{1, 1, 1}}}}, "INVALID_OP") // entity/wolf
+	if out = ok(t, cs, "query", map[string]any{}); strings.Contains(out, "display:") {
+		t.Fatalf("entity outline with a display line:\n%s", out)
+	}
 }
 
 // The editors turn their camera to what Claude renders (EventRender).

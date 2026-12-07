@@ -108,6 +108,11 @@ export class Stage {
     this.content.add(lines(new Float32Array([0, 0.02, 0, 0, 0.02, 6]), m.axisZ));
   }
 
+  /** Shows or hides the grid, the axis hints and the block outline (the lights stay). */
+  setGridVisible(on: boolean): void {
+    this.content.visible = on;
+  }
+
   private clear(): void {
     for (const c of [...this.content.children]) {
       this.content.remove(c);

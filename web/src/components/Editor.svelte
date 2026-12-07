@@ -1,6 +1,7 @@
 <script lang="ts">
   // The editor page (/?model=<id>): top bar, lock band, outliner | 3D view |
-  // properties over the UV panel, status bar; toasts, the force-unlock
+  // properties over the UV panel (the display panel in the display tab),
+  // status bar; toasts, the force-unlock
   // dialog, the shortcut list, and an overlay while the connection is down.
   // Creates the part commands (actions.ts) for the children and installs the
   // keyboard shortcuts.
@@ -12,6 +13,7 @@
   import UVPanel from '../uv/UVPanel.svelte';
   import Viewport from '../viewport/Viewport.svelte';
   import { createActions, provideActions } from './actions';
+  import DisplayPanel from './DisplayPanel.svelte';
   import ForceDialog from './ForceDialog.svelte';
   import LockBand from './LockBand.svelte';
   import Outliner from './Outliner.svelte';
@@ -143,25 +145,31 @@
         <aside
           class="right"
           style:width="{widths.right}px"
-          style:grid-template-rows="minmax(0, {split}fr) auto minmax(0, {1 - split}fr)"
+          style:grid-template-rows={editor.mode === 'display' ? 'minmax(0, 1fr)' : `minmax(0, ${split}fr) auto minmax(0, ${1 - split}fr)`}
           bind:clientHeight={rightHeight}
         >
-          <div class="pane">
-            <Properties />
-          </div>
-          <Splitter
-            orientation="horizontal"
-            label={t('layout.resizeSplit')}
-            value={split}
-            min={LAYOUT_LIMITS[keys.split][0]}
-            max={LAYOUT_LIMITS[keys.split][1]}
-            perPixel={1 / Math.max(1, rightHeight)}
-            step={0.03}
-            onchange={(v) => ui.setSize(keys.split, v)}
-          />
-          <div class="pane">
-            <UVPanel />
-          </div>
+          {#if editor.mode === 'display'}
+            <div class="pane">
+              <DisplayPanel />
+            </div>
+          {:else}
+            <div class="pane">
+              <Properties />
+            </div>
+            <Splitter
+              orientation="horizontal"
+              label={t('layout.resizeSplit')}
+              value={split}
+              min={LAYOUT_LIMITS[keys.split][0]}
+              max={LAYOUT_LIMITS[keys.split][1]}
+              perPixel={1 / Math.max(1, rightHeight)}
+              step={0.03}
+              onchange={(v) => ui.setSize(keys.split, v)}
+            />
+            <div class="pane">
+              <UVPanel />
+            </div>
+          {/if}
         </aside>
       {/if}
       {#if overlay}

@@ -206,6 +206,13 @@ func modelChanges(before, after *model.Model) []string {
 	if before.TexW != after.TexW || before.TexH != after.TexH {
 		t = append(t, "texture_size("+strconv.Itoa(after.TexW)+","+strconv.Itoa(after.TexH)+")")
 	}
+	if before.FrontGUILight() != after.FrontGUILight() {
+		light := "side"
+		if after.FrontGUILight() {
+			light = "front"
+		}
+		t = append(t, "gui_light("+light+")")
+	}
 	return t
 }
 

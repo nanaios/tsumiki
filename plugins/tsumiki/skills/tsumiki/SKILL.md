@@ -19,8 +19,10 @@ browser, next to the chat) and can edit the same model there.
 - The `tsumiki` command must be installed (GitHub Releases of
   nanaios/tsumiki). If the MCP server is missing, tell the user.
 - Read `help` with the topics `workflow` and `quality` once per session.
-  Other topics: `coords`, `kinds`, `edit.ops`, `texture.ops`, `uv`, `render`,
-  `lock`, `errors`, `export`, `editor`. Do not guess op fields: read the topic.
+  Other topics: `coords`, `kinds`, `edit.ops`, `display` (how block and item
+  models look in hands, the inventory, frames...), `texture.ops`, `uv`,
+  `render`, `lock`, `errors`, `export`, `editor`. Do not guess op fields: read
+  the topic.
 
 ## Workflow
 

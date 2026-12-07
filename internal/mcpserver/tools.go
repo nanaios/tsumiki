@@ -100,7 +100,7 @@ var toolSpecs = []toolSpec{
 	{
 		name:        "edit",
 		title:       "Change the shape",
-		description: "Change the model's groups and cubes with a batch of ops (atomic, one undo step). Ops: add_group, add_cube, delete, duplicate, set, reparent, mirror_copy, auto_uv, set_model; see help edit.ops.",
+		description: "Change the model's groups and cubes, and its display settings, with a batch of ops (atomic, one undo step). Ops: add_group, add_cube, delete, duplicate, set, reparent, mirror_copy, auto_uv, set_model, set_display; see help edit.ops.",
 		args:        reflect.TypeFor[EditArgs](),
 	},
 	{

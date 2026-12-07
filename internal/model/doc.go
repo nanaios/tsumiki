@@ -19,6 +19,13 @@ type Doc struct {
 	Groups      map[string]*Group `json:"groups"`
 	Cubes       map[string]*Cube  `json:"cubes"`
 	Textures    []DocTexture      `json:"textures"`
+	// Block and item models only (see display.go): the display transforms
+	// the model sets by slot, the parent model ("" = unset; the export then
+	// uses minecraft:block/block) and the GUI light ("front", or "" for the
+	// default side light).
+	Display     map[string]DisplayTransform `json:"display,omitempty"`
+	ParentModel string                      `json:"parent_model,omitempty"`
+	GUILight    string                      `json:"gui_light,omitempty"`
 }
 
 // DocTexture is a texture without its pixels.
@@ -58,6 +65,15 @@ func (m *Model) Doc() *Doc {
 	for _, t := range m.Textures {
 		p := append([]PaletteColor{}, t.Palette...)
 		d.Textures = append(d.Textures, DocTexture{ID: t.ID, Name: t.Name, Path: t.Path, Width: t.Width(), Height: t.Height(), Palette: p})
+	}
+	if m.Kind != KindEntity {
+		if disp := m.Display(); len(disp) > 0 {
+			d.Display = disp
+		}
+		d.ParentModel = m.ParentModel()
+		if m.FrontGUILight() {
+			d.GUILight = "front"
+		}
 	}
 	return d
 }

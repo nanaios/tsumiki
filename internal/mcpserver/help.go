@@ -22,6 +22,7 @@ var helpTopics = []helpTopic{
 	{"query", "the query tool: outline, element, selection, textures, uv_layout", helpQuery},
 	{"edit", "the edit tool: batches, aliases, labels, result lines", helpEdit},
 	{"edit.ops", "every edit operation with its fields and an example", helpEditOps},
+	{"display", "block and item display settings: how the model looks in hands, the GUI, on the ground, in frames", helpDisplay},
 	{"texture", "the texture tool: batches, which texture, colors, results", helpTexture},
 	{"texture.ops", "every texture operation with its fields and an example", helpTextureOps},
 	{"render", "the render tool: views (sheet = four at once), sizes, show modes, highlight", helpRender},
@@ -158,6 +159,8 @@ block, item: Minecraft JSON models
   cube's faces are drawn with; recent Minecraft versions read it, older ones ignore it).
 - New cubes get Minecraft's default UVs for their position and the first texture. The default texture space
   is 16x16.
+- Display settings say how the game shows the model as an item (in hands, the GUI, on the ground, in item
+  frames, on heads and shelves): help display.
 These rules are checked after every edit batch (INVALID_OP names the part).`
 
 const helpModel = `
@@ -184,8 +187,9 @@ query tool (what = outline by default; model defaults to the selected one)
       c1 skull  8x8x8  at(-4,24,-4)  uv(0,0)
   Groups show their pivot, rot(x,y,z) when rotated and hidden. Cubes show size, at = from, uv = uv_offset
   (Box UV only), then rot(..) and pivot(..) when rotated, inflate(n), mirror, shade(false),
-  light_emission(n), hidden. The last line lists the textures. ids limits the outline to those subtrees;
-  depth limits the levels below them (0 = just them).
+  light_emission(n), hidden. Then a line lists the textures and, for block and item models, one the display
+  slots set (help display). ids limits the outline to those subtrees; depth limits the levels below them
+  (0 = just them).
 - element ids=[...] [fields=[...]]: one JSON object per line. Cubes: id name parent from size origin rotation
   inflate mirror uv_offset visible shade light_emission (block and item models) faces (and to = from + size
   when listed in fields). Groups: id name parent origin rotation visible children. Textures (t1...): id name
@@ -213,6 +217,7 @@ edit tool: ops (array of operation objects, required), label, model
     ~ c1 skull size(8,8,7) from(-4,24,-4)            changed: the changed fields with their new values
     ~ c3 torso parent g1                             moved to another group
     - c5 tail   - g2 head (+3 children)   - t2 eyes   deleted
+    ~ model gui_light(front)   ~ display gui rotation(30,225,0) translation(0,0,0) scale(0.625,0.625,0.625)
     ! ...                                            a warning
   A batch that changes nothing answers "no changes". The rules of the model kind are checked after the
   whole batch (help kinds).
@@ -266,10 +271,40 @@ auto_uv [ids]
   When they do not fit, it fails and names the texture size needed (then set_model texture_size and
   texture resize). Per-face: resets the faces' UVs to Minecraft's defaults.
   {"op":"auto_uv","ids":["c7","c8"]}
-set_model [name] [texture_size]
+set_model [name] [texture_size] [gui_light]
   name: the display name (the ID stays). texture_size [w,h] (1..4096): the UV space; existing UVs are not
-  scaled (a warning lists rectangles left outside).
-  {"op":"set_model","texture_size":[128,64]}`
+  scaled (a warning lists rectangles left outside). gui_light (block and item models): "side" (default, lit
+  like a block in the GUI) or "front" (lit from the front, like a flat item).
+  {"op":"set_model","texture_size":[128,64]}
+set_display slot [rotation] [translation] [scale] [reset]
+  Block and item models: the display transform of one slot (help display). A slot not set yet starts from
+  rotation 0, translation 0, scale 1, so give all three; a component may be null to keep it. "reset": true
+  removes the slot (the parent model's value applies again).
+  {"op":"set_display","slot":"gui","rotation":[30,225,0],"translation":[0,0,0],"scale":[0.625,0.625,0.625]}
+  {"op":"set_display","slot":"head","reset":true}`
+
+const helpDisplay = `
+Display settings (block and item models): how the game shows the model as an item
+- Slots: thirdperson_righthand, thirdperson_lefthand, firstperson_righthand, firstperson_lefthand, head, gui,
+  ground, fixed (item frames), on_shelf (shelves, Minecraft 1.21.9 and later).
+- Each slot has rotation [x,y,z] (degrees), translation [x,y,z] (pixels, -80..80) and scale [x,y,z] (-4..4).
+  The game centers the model on (8,8,8), scales it, turns it around X, then Y, then Z, and moves it. The GUI
+  looks at the south side (+Z) of the turned model; first person sees it at the lower right of the screen.
+- Left-hand slots are applied mirrored (translation x and the rotations around Y and Z change sign), so the
+  right hand's values make the mirror image. An unset left-hand slot takes the right-hand slot of the same
+  model; when that is unset too, both come from the parent.
+- Unset slots come from the parent model. The export's default parent is minecraft:block/block: gui rotation
+  [30,225,0] scale 0.625; ground translation [0,3,0] scale 0.25; fixed scale 0.5; thirdperson_righthand
+  rotation [75,45,0] translation [0,2.5,0] scale 0.375; firstperson_righthand rotation [0,45,0] scale 0.4;
+  firstperson_lefthand rotation [0,225,0] scale 0.4; head and on_shelf unchanged.
+- Minecraft's flat items for comparison (drawn in the XY plane, facing south): item/generated: ground
+  translation [0,2,0] scale 0.5; head rotation [0,180,0] translation [0,13,7]; thirdperson_righthand
+  translation [0,3,1] scale 0.55; firstperson_righthand rotation [0,-90,25] translation [1.13,3.2,1.13] scale
+  0.68; fixed rotation [0,180,0]; gui unchanged. Tools (item/handheld): thirdperson_righthand rotation
+  [0,-90,55] translation [0,4,0.5] scale 0.85; firstperson_righthand as item/generated.
+- Set a slot with set_display; set_model gui_light "front" for items that should be lit flat in the GUI.
+  query outline shows the slots set (its "display:" line). The human edits and previews every slot in the
+  editor's display tab (見え方).`
 
 const helpTexture = `
 texture tool: ops (array, required), texture, label, model
@@ -448,4 +483,6 @@ The editor (what the human sees)
   change light up orange for a few seconds. A band at the top shows who holds the lock and your label.
 - The human can select parts (query selection shows them), move, resize and rotate them, paint, undo and redo
   (your changes too, one step per call), take the lock from you, or give it back ("Give to Claude").
+- Block and item models have a display tab (見え方) where the human sets and previews the display slots
+  (help display); your set_display changes show there too.
 - When the user says "this part" or "the selected cube", use query selection.`

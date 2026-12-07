@@ -580,6 +580,53 @@ func TestSetModel(t *testing.T) {
 	}
 	wantErr(t, m, `[{"op":"set_model"}]`, model.CodeInvalidOp, 0, "nothing to change")
 	wantErr(t, m, `[{"op":"set_model","name":""}]`, model.CodeInvalidOp, 0, "empty")
+	wantErr(t, m, `[{"op":"set_model","gui_light":"front"}]`, model.CodeInvalidOp, 0, "block and item models")
+
+	b := newBlock()
+	res = run(t, b, `[{"op":"set_model","gui_light":"front"}]`)
+	wantLines(t, res, "~ model gui_light(front)")
+	wantEq(t, "front", res.Model.FrontGUILight(), true)
+	wantLines(t, run(t, res.Model, `[{"op":"set_model","gui_light":"side"}]`), "~ model gui_light(side)")
+	wantLines(t, run(t, b, `[{"op":"set_model","gui_light":"side"}]`))
+	wantErr(t, b, `[{"op":"set_model","gui_light":"up"}]`, model.CodeInvalidOp, 0, `"side"`)
+}
+
+// ---- set_display --------------------------------------------------------------
+
+func TestSetDisplay(t *testing.T) {
+	m := newBlock()
+	res := run(t, m, `[{"op":"set_display","slot":"gui","rotation":[30,225,0],"translation":[0,0,0],"scale":[0.625,0.625,0.625]},
+		{"op":"set_display","slot":"head","translation":[0,13,7]}]`)
+	wantLines(t, res,
+		"~ display gui rotation(30,225,0) translation(0,0,0) scale(0.625,0.625,0.625)",
+		"~ display head rotation(0,0,0) translation(0,13,7) scale(1,1,1)") // a new slot starts from the identity
+	wantEq(t, "touched", res.Touched, []string{})
+	disp := res.Model.Display()
+	wantEq(t, "gui", disp["gui"], model.DisplayTransform{Rotation: model.Vec3{30, 225, 0}, Scale: model.Vec3{0.625, 0.625, 0.625}})
+	wantEq(t, "json", string(res.Model.Extra["display"]),
+		`{"head":{"rotation":[0,0,0],"translation":[0,13,7],"scale":[1,1,1]},"gui":{"rotation":[30,225,0],"translation":[0,0,0],"scale":[0.625,0.625,0.625]}}`)
+
+	// null keeps a component; one line per slot even when several ops change it.
+	m = res.Model
+	res = run(t, m, `[{"op":"set_display","slot":"gui","rotation":[null,45,null]},{"op":"set_display","slot":"gui","scale":[0.5,0.5,0.5]}]`)
+	wantLines(t, res, "~ display gui rotation(30,45,0) translation(0,0,0) scale(0.5,0.5,0.5)")
+	wantLines(t, run(t, m, `[{"op":"set_display","slot":"gui","scale":[0.625,0.625,0.625]}]`)) // no change
+
+	// reset removes the slot; the last one removes the key.
+	res = run(t, m, `[{"op":"set_display","slot":"head","reset":true},{"op":"set_display","slot":"fixed","reset":true}]`)
+	wantLines(t, res, "~ display head reset (the parent model's transform applies)")
+	res = run(t, res.Model, `[{"op":"set_display","slot":"gui","reset":true}]`)
+	wantEq(t, "no display key", res.Model.Extra["display"] == nil, true)
+
+	wantErr(t, m, `[{"op":"set_display","slot":"hand","scale":[1,1,1]}]`, model.CodeInvalidOp, 0, `unknown slot "hand"`)
+	wantErr(t, m, `[{"op":"set_display","scale":[1,1,1]}]`, model.CodeInvalidOp, 0, `missing "slot"`)
+	wantErr(t, m, `[{"op":"set_display","slot":"gui"}]`, model.CodeInvalidOp, 0, "nothing to change")
+	wantErr(t, m, `[{"op":"set_display","slot":"gui","reset":true,"scale":[1,1,1]}]`, model.CodeInvalidOp, 0, `"reset" removes the slot`)
+	wantErr(t, m, `[{"op":"set_display","slot":"gui","translation":[0,81,0]}]`, model.CodeInvalidOp, 0, "within -80..80")
+	wantErr(t, m, `[{"op":"set_display","slot":"gui","scale":[-4.5,1,1]}]`, model.CodeInvalidOp, 0, "within -4..4")
+	wantErr(t, m, `[{"op":"set_display","slot":"gui","rotation":[0,0]}]`, model.CodeInvalidOp, 0, "rotation")
+	wantErr(t, m, `[{"op":"set_display","slot":"gui","pivot":[0,0,0]}]`, model.CodeInvalidOp, 0, "pivot")
+	wantErr(t, newEntity(t), `[{"op":"set_display","slot":"gui","scale":[1,1,1]}]`, model.CodeInvalidOp, 0, "entity models have no display settings")
 }
 
 // ---- batch rules --------------------------------------------------------------

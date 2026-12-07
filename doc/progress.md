@@ -13,7 +13,7 @@
 
 ## 状態（2026-12-05、UI の改良の第1弾のあと）
 
-すべての部分の実装が終わり、実際の Claude Code とつないで動かす確認もほぼ済みました。2026-12-05 に UI の改良の第1弾を行いました（下の「残りの作業」の6）。2026-12-06 に、Claude の作業をカメラで追う機能を足しました（下の「残りの作業」の9）。残りは、ゲームでの確認、Go 側の見直し、画面側の見直し、仕上げと、使用感のテストで見つかった課題（下の「残りの作業」の10）です。2026-12-07 に、テクスチャにシンプルなグラデーションを付ける案を検討し、同じ日に実装しました（下の「残りの作業」の11）。同じ日に、Claude が `render` で見た角度へカメラを回す機能も足しました（下の「残りの作業」の12）。
+すべての部分の実装が終わり、実際の Claude Code とつないで動かす確認もほぼ済みました。2026-12-05 に UI の改良の第1弾を行いました（下の「残りの作業」の6）。2026-12-06 に、Claude の作業をカメラで追う機能を足しました（下の「残りの作業」の9）。残りは、ゲームでの確認、Go 側の見直し、画面側の見直し、仕上げと、使用感のテストで見つかった課題（下の「残りの作業」の10）です。2026-12-07 に、テクスチャにシンプルなグラデーションを付ける案を検討し、同じ日に実装しました（下の「残りの作業」の11）。同じ日に、Claude が `render` で見た角度へカメラを回す機能（下の「残りの作業」の12）と、ブロックとアイテムの見え方（`display`）を設定する「見え方」タブ（13）も足しました。
 
 | 部分 | 状態 |
 | --- | --- |
@@ -103,6 +103,11 @@
    - 書いたもの：Go は `render.Camera`（角度の計算）、`core.EventRender` と `core.RenderView`、`Document.Rendered`、MCP の `render` からの呼び出し、WebSocket の `render` メッセージ。画面は `types.ts`（`RenderMessage`、`ClaudeChange` の `render`）、`editor.svelte.ts`、`follow.ts`（`renderDirection`、`planRender`、`screenUp`）、`controller.ts`（`onClaudeRender`、`showRender`、`glideTo`。「追従を再開」は、最後の変更か render のうち新しいほうを映す）、ツールチップの文言（日本語と英語）。テストは render、core、mcpserver、server と `follow.test.ts`（3件。画面の右と上が Go の render のカメラと揃うことを、名前のある向きと明示した角度で確かめる）。
    - 確かめたこと：`go vet ./...`、`go test -race ./...`（12のパッケージ、e2e を含む）、`vitest`（349件）、`svelte-check`（エラーも警告も0件）が通る。使い捨てのワークスペース（`TSUMIKI_HOME` はセッションの作業フォルダ）で、ビルドしたバイナリの `tsumiki serve`（`TSUMIKI_DEV_ORIGINS=http://localhost:5173`）と Vite の開発サーバーを動かし、Claude 役の小さな MCP クライアント（いつも同じ `Tsumiki-Connection` を使う）で、向きの分かるブロックを作った。内蔵ブラウザで次を確かめた：front、top（北が上）、sheet（iso）で、Claude の画像と同じ向きになる。手でカメラを動かして止めている間の render では動かず、「追従を再開」で最後の render（front）を映す。編集の直後に render が来ると、render の向き（back）で終わる。Claude がロックを返したあとの render では動かない。コンソールのエラーはなかった。
    - 残したこと：実際の Claude（Claude Code）で試すこと。`render` の `highlight` を画面で使うこと。
+13. **見え方（display）のタブ**（済み、2026-12-07。ユーザーの依頼「Blockbench みたいに、編集、描画の次のタブを作って」。サブエージェントは使わず）：
+   - ブロックとアイテムで、アイテムとしての見え方（モデル JSON の `display`）を、上のバーの「見え方」タブで設定できるようにしました。場所は9つ（三人称と一人称の右手・左手、頭、インベントリ、地面、額縁、棚）。3D ビューは選んだ場所でゲームが描く位置にモデルを置き、単色の箱のプレイヤー、額縁、インベントリのマス、地面、棚板を添えます。Claude も新しい操作 `set_display` と `set_model` の `gui_light` で同じ設定ができます。決まりと理由は [decisions.md](decisions.md) の「見え方（display）のタブ」、取り決めは contract §2、§3、§7、§10、§14 にあります。
+   - 書いたもの：Go は `internal/model/display.go`（`Display`、`SetDisplay`、`FrontGUILight`、`ParentModel`。値は `.bbmodel` の `display` と `front_gui_light` のまま）と Doc の `display`、`parent_model`、`gui_light`、`internal/ops/display.go`（`set_display`）と `set_model` の `gui_light`、書き出しの `gui_light`、query の outline の `display:` の行、help の新しい話題 `display` と edit.ops、kinds、editor、プラグインのスキル。画面は `lib/display.ts`（ゲームと同じ値の決め方、Minecraft の親モデルの値、プリセット）、`components/DisplayPanel.svelte`、`viewport/displayscene.ts`（場所ごとの置き方、カメラ、添える形）、`controller.ts`（タブの出入り、固定の視点、このタブでは選択や追従をしない）、`camera.ts`（視野の変更、平行投影への切り替え、固定）、`stage.ts`（グリッドを隠す）、上のバー、ショートカット（このタブには道具のキーがない）、文言（日本語と英語）。テストは Go の model、ops、export、mcpserver と、`display.test.ts`、`displayscene.test.ts`（16件）。
+   - 確かめたこと：`go vet ./...`、`go test -race ./...`（12のパッケージ、e2e を含む）、`vitest`（365件）、`svelte-check`（エラーも警告も0件）が通る。使い捨てのワークスペースで、ビルドしたバイナリの `tsumiki serve` と Vite の開発サーバーを動かし、Claude 役の MCP クライアントでキューブの剣（アイテム）を作って、画面を確かめた。内蔵ブラウザのペインがほかのタブの後ろにあったので、画面はヘッドレスの Chrome（DevTools プロトコル）で操作して撮った。確かめたこと：「見え方」タブで、親（`minecraft:block/block`）の値と、その出どころが出る。三人称、インベントリ、一人称、頭、額縁、地面のプレビューが、ゲームの置き方どおりになる。「道具」のプリセットが棚以外に書き込まれ、点が付く。数字を1つ変えると、その場所の3つの値がまとめて書かれる（三人称・右手の回転 Z を 10 にすると、剣が前へ少し上向きに出る）。「設定を消す」、GUI の光、元に戻す・やり直しが効く。Claude の `set_display` がその場でパネルとプレビューに出て、Claude の編集中は読み取り専用になる。編集タブに戻ると、元のカメラ、グリッド、パネルに戻る。エンティティではタブが押せず、理由がツールチップに出る。保存した `.bbmodel` に `display` と `front_gui_light` が入る。書き出しは、このワークスペースに Mod の ID がなかったので画面では確かめず、Go のテストに任せた。
+   - 残したこと：実際の Claude（Claude Code）とゲームでの確認。インベントリの光（正面から）をプレビューの陰影に出すこと。棚の正確な置き方。3D ビューのハンドルで値を動かすこと。親モデル（`parent`）を画面で変えること（キューブのモデルに `item/generated` を親にすると要素が描かれないため、今回はプリセットで値を書き込む形にした）。
 
 ## 第5組で確かめたこと
 
