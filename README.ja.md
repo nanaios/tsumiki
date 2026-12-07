@@ -4,7 +4,7 @@
 
 Tsumiki（積み木）は、Minecraft Java 版の Mod 開発向けのモデルエディタです。Claude が MCP 経由でモデルを作り、直し、テクスチャを塗ります。人間はその様子をブラウザでリアルタイムに見ながら、Blockbench 風のエディタで手直しできます。
 
-> **現状：プレリリース（v0.1.0）です。** 設計した機能はすべて実装してテストし、実際の Claude Code でも使いました。エンティティ、ブロック、アイテムのモデル作り、Claude と人間のロックの受け渡し、保存した `.bbmodel` を Blockbench で開くことを確かめています。書き出した JSON モデルをゲームで読み込めるかと、GitHub のマーケットプレイスからのプラグインの導入は、まだ確かめていません（手元の複製からの導入は確かめました）。問題があれば [Issues](https://github.com/nanaios/tsumiki/issues) で知らせてください。進み具合は [doc/progress.md](doc/progress.md) にあります。
+> **現状：プレリリース（v0.2.0）です。** 設計した機能はすべて実装してテストし、実際の Claude Code でも使いました。エンティティ、ブロック、アイテムのモデル作り、Claude と人間のロックの受け渡し、保存した `.bbmodel` を Blockbench で開くことを確かめています。書き出した JSON モデルをゲームで読み込めるかと、実際の macOS と Linux でのプラグインの動きは、まだ確かめていません（起動役は CI でテストしています）。問題があれば [Issues](https://github.com/nanaios/tsumiki/issues) で知らせてください。進み具合は [doc/progress.md](doc/progress.md) にあります。
 
 ## 機能
 

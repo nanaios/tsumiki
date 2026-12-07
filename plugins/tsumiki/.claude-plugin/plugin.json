@@ -1,7 +1,7 @@
 {
   "name": "tsumiki",
   "displayName": "Tsumiki",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build and edit Minecraft Java entity, block and item models with Claude while you watch and edit them in the browser. Downloads the tsumiki program of its version from GitHub Releases on first use.",
   "author": {
     "name": "nanaios",

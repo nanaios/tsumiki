@@ -33,7 +33,7 @@
 | `web/src` の画面の枠（レイアウト、アウトライナー、プロパティ、ロックの帯、ステータスバー、ショートカット、コピーと貼り付け、モデル一覧） | 完成。テストあり。2026-12-05 に UI を改良した（[ui-guidelines.md](ui-guidelines.md)） |
 | `web/src/viewport`（3D ビュー） | 完成。テストあり。サーバーなしの仮ページで、表示、選択、4つの編集ハンドル、描画、カメラを目で確かめた。2026-12-06 に「カメラで追う」（`follow.ts`）を足し、2026-12-07 に Claude の `render` の角度へ回る動きを足した |
 | `web/src/uv` と `web/src/lib/paint.ts`（UV とテクスチャの画面、描画の道具） | 完成。テストあり。実際の画面で動きを確かめた（下の「第6組で確かめたこと」） |
-| プラグイン（`plugins/tsumiki`） | 実際の Claude Code で読み込めることを確かめた（`--plugin-dir`。下の「つないで動かす段階で確かめたこと」）。2026-12-07 に、tsumiki を自動で落とす起動役を足した（下の「残りの作業」の14）。手元の複製をマーケットプレイスとして入れることは確かめた。GitHub からの導入は未確認 |
+| プラグイン（`plugins/tsumiki`） | 実際の Claude Code で読み込めることを確かめた（`--plugin-dir`。下の「つないで動かす段階で確かめたこと」）。2026-12-07 に、tsumiki を自動で落とす起動役を足した（下の「残りの作業」の14）。GitHub からの導入は、push したブランチで確かめた。macOS と Linux は CI のテストだけ |
 | CI、リリース、ビルドの手順、説明書 | 書いてある（動作は未確認） |
 
 2026-12-04 の確認（つないで動かす段階のあと）：`go vet ./...` が通り（Linux と macOS 向けにも vet した）、12のパッケージすべて（cmd/tsumiki の e2e を含む）で `go test -race ./...` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の309件が通ります。
@@ -112,7 +112,9 @@
    - プラグインだけで使い始められるようにしました。プラグインの起動役（`bin/tsumiki`、`bin/tsumiki.cmd`、`scripts/install.ps1`）が、プラグインと同じ版の tsumiki を GitHub Releases から落として `checksums.txt` で確かめ、`~/.tsumiki/bin/<版>/` に置いてから動かします。`.mcp.json` のコマンドは `${CLAUDE_PLUGIN_ROOT}/bin/tsumiki`。プラグインの `bin/` は Claude のシェルの PATH にも入るので、Claude が `tsumiki init` を実行できます。決まりと理由は [decisions.md](decisions.md) の「プラグインが tsumiki を落とす」。
    - 書いたもの：起動役の3つのファイル、`plugin.json`（説明、`documentationUrl`、`supportUrl`、`network.hosts`）、`marketplace.json`（版を消し、`category` と `tags` を足した）、スキルの「Before you start」、リリースのワークフロー（タグとプラグインの版を比べる）、テスト `cmd/tsumiki/plugin_test.go`（マニフェストの形、改行、実行権限、それに手元の仮のリリースを相手に、初回のダウンロード、2回目、`TSUMIKI_BIN`、チェックサムの不一致、つながらないとき。Windows では `tsumiki.cmd` と Git Bash の両方）。資料は README（英語と日本語）、usage、spec、decisions。
    - 確かめたこと（この PC、Windows、Claude Code 2.1.335）：`claude plugin validate --strict` がマーケットプレイスとプラグインの両方で通る（プラグインのディレクトリ向けの、アイコンがないという警告だけ）。本物の v0.1.0 のリリースを相手に、`tsumiki.cmd` が初回 2.5 秒で落として確かめ、2回目は 80 ミリ秒で動く。Git Bash からも動く。Claude Code が `--plugin-dir`（パスに空白を含む場所に写したもの）でこの起動役から MCP サーバーを起動し、落としてつながった。`CLAUDE_CONFIG_DIR` を使い捨てのフォルダにして、手元の複製を `claude plugin marketplace add` と `claude plugin install tsumiki@tsumiki` で入れ、MCP サーバーがつながった。Haiku の Claude に頼むと、Claude のシェルで `tsumiki` がプラグインの起動役を指し、`tsumiki version` が動いた。`go test -race ./cmd/tsumiki` の新しいテストが通る。macOS と Linux の sh の起動役は、この PC では動かせないので、CI の Go のテスト（Ubuntu と macOS）で確かめる。
-   - 残したこと：GitHub からの導入（`/plugin marketplace add nanaios/tsumiki`。main に入って、プラグインの版のリリースが出てから）。macOS と Linux で実際に動かすこと（CI のテストのほかに）。プラグインのアイコン（ユーザーが決める）。チームで使うときの `.claude/settings.json`（`extraKnownMarketplaces` と `enabledPlugins`）の案内は、動きを確かめていないので書いていない。
+   - コミット `17a91f0` を push し、main へのプルリクエスト nanaios/tsumiki#2（v0.1.0 以降の11件のコミットをまとめたもの）を出した（ユーザーの指示「push や PR まで、すべてやって」）。push したあと、`CLAUDE_CONFIG_DIR` を使い捨てのフォルダにして `claude plugin marketplace add nanaios/tsumiki#wip/implementation` と `claude plugin install tsumiki@tsumiki` を実行し、GitHub から入れたプラグインの起動役が v0.1.0 のリリースを落として MCP サーバーがつながることを確かめた。
+   - 版を 0.2.0 に上げた（ユーザーの指示）。プルリクエストをマージしたら、すぐに main にタグ `v0.2.0` を push する。プレリリースの印を付けるかは、v0.1.0 と同じくユーザーに確かめる。
+   - 残したこと：main とリリースの v0.2.0 での導入（`/plugin marketplace add nanaios/tsumiki`）。macOS と Linux で実際に動かすこと（CI のテストのほかに）。プラグインのアイコン（ユーザーが決める）。チームで使うときの `.claude/settings.json`（`extraKnownMarketplaces` と `enabledPlugins`）の案内は、動きを確かめていないので書いていない。
    - 次の版を出すとき：`plugin.json` の版を上げて main にマージし、すぐにタグ `v<版>` を push する。main に入ってからリリースができるまでの数分は、新しい版のプラグインを入れた人の起動役がリリースを見つけられない。
 
 ## 第5組で確かめたこと
