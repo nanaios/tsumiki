@@ -116,6 +116,13 @@ type selectionMsg struct {
 	IDs []string `json:"ids"`
 }
 
+type renderMsg struct {
+	T     string  `json:"t"`
+	View  string  `json:"view"`
+	Yaw   float64 `json:"yaw"`
+	Pitch float64 `json:"pitch"`
+}
+
 type errorInfo struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -488,6 +495,8 @@ func (c *client) sendEvent(ev core.Event) {
 			ids = []string{}
 		}
 		c.send(selectionMsg{T: "selection", IDs: ids})
+	case core.EventRender:
+		c.send(renderMsg{T: "render", View: ev.Render.View, Yaw: ev.Render.Yaw, Pitch: ev.Render.Pitch})
 	case core.EventClosed:
 		c.send(closedMsg{T: "closed"})
 		select {

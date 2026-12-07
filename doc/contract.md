@@ -360,7 +360,11 @@ Tool input schemas (all fields optional unless noted; use Go structs with
   show uv ignores it. Cubes with shade false are drawn without face
   shading. Result: an image content (PNG) plus a text line
   `[id] rendered <view> <size>px (<show>)`, where the sheet's view reads
-  `sheet (iso, iso back, front, top)`.
+  `sheet (iso, iso back, front, top)`. A successful render with a 3D view
+  (not show uv) tells the editors its camera:
+  `Document.Rendered(actor, core.RenderView{View, Yaw, Pitch})` →
+  `EventRender`, with the angles from `render.Camera` (the sheet: its first
+  view, iso). It changes nothing (no revision, no history).
 - `help`: `topic`. Topics: `workflow`, `quality`, `coords`, `kinds`,
   `model`, `query`, `edit`, `edit.ops`, `texture`, `texture.ops`, `render`,
   `uv`, `lock`, `errors`, `export`, `export.json`, `export.java`, `editor`.
@@ -485,7 +489,7 @@ Exactly as typed in `web/src/lib/types.ts` (read it). JSON text frames.
 Client → server: hello, list, op (edit / texture), undo, redo, lock
 (acquire|release|take), select, save, export, touch, resync, create.
 Server → client: snapshot, update, tex, tex_full, lock, saved, selection,
-ack, models, error, closed.
+render, ack, models, error, closed.
 - hello: Manager.Get → error message (`{"t":"error","code":"NOT_FOUND"}`)
   or Subscribe + AddViewer + snapshot (textures base64 PNG; config
   {claude_lock_seconds, human_lock_seconds, modid}). Rebinding with a second
@@ -496,6 +500,8 @@ ack, models, error, closed.
   label, touched, doc, history, saved), followed by one `tex` per patch
   (rgba base64) and one `tex_full` per full texture (png base64), same rev.
 - lock events → `lock` with Owner cleared and expires_in computed.
+- render events (Claude's render tool) → `render` {view ("" for explicit
+  angles), yaw, pitch} (degrees, as the render tool counts them).
 - create → Manager.Create(kind + "/" + name) → ack result.model.
 - export → Document.ExportJSON → ack result.written/skipped.
 - Each client has a send queue (e.g. 256 messages); when it overflows the
@@ -594,7 +600,8 @@ Layout (doc/images/editor-layout.png, Blockbench-like):
   (outliner rows tinted, viewport outlines in --highlight color).
 - "Follow Claude" (`editor.follow`, on by default, kept in localStorage
   `tsumiki.followClaude`): Claude's changes move the 3D view's camera
-  (`web/src/viewport/follow.ts`; no protocol change). The editor passes
+  (`web/src/viewport/follow.ts`; from the `update` and `tex` messages as
+  they are), and its renders turn it (below). The editor passes
   Claude's updates (touched IDs, the document before) and the `tex`
   patches of the same revision to the viewport (`editor.onClaudeChange`);
   the viewport collects them for 120 ms and targets the drawn parts
@@ -612,6 +619,16 @@ Layout (doc/images/editor-layout.png, Blockbench-like):
   is turned on). The switch and "Resume following" are in the lock band
   while Claude holds the lock (the switch is icon-only when the band is
   760 px or narrower).
+  Claude's renders (`render` message → `editor.onClaudeChange` kind
+  `render`): while Claude holds the lock, the camera turns to the render's
+  yaw and pitch (`follow.ts` `renderDirection`; pitch kept within ±89.99°
+  so the top of the screen matches the render's, e.g. north for the top
+  view) and frames the whole drawn model (`planRender`, like
+  `CameraRig.frame`), in the projection in use; it glides like the moves
+  to changes and obeys the same switch and pause. Changes still collected
+  when a render arrives do not move the camera (the render came after
+  them). "Resume following" and switching on show what Claude did last: its
+  latest change or render.
 - Edit tools: move (V), resize (S), rotate (R), pivot (P); Space swaps to
   the previous tool. Paint tools: pen (B), eraser (E), shape U (cycles line
   ↔ rect), fill (F, Tsumiki's own), gradient (no key, like Blockbench),

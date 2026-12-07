@@ -11,9 +11,10 @@
 //     changed), and sends ONE `set` batch when it ends; Escape cancels;
 //   - paint mode: pressing on a textured face paints through lib/paint.ts
 //     (painting wins over orbiting there); elsewhere the drag orbits;
-//   - "Follow Claude": Claude's changes move the camera (follow.ts plans
-//     the view, the move is animated). Moving the camera yourself while
-//     Claude holds the lock pauses following (editor.pauseFollow).
+//   - "Follow Claude": Claude's changes move the camera, and its renders
+//     turn the camera to their angles (follow.ts plans the view, the move is
+//     animated). Moving the camera yourself while Claude holds the lock
+//     pauses following (editor.pauseFollow).
 //
 // The scene is drawn on demand: a frame is requested whenever something
 // changes, and frames keep coming only while Claude's highlights fade or
@@ -40,7 +41,7 @@ import {
   type EditKind,
   type SetOp,
 } from './editops';
-import { changeFocus, cubeWorldCenter, easeInOut, goneCorners, modelSphere, planFollow, tweenView, type CamView, type Changes, type Focus } from './follow';
+import { changeFocus, cubeWorldCenter, easeInOut, goneCorners, modelSphere, planFollow, planRender, renderDirection, tweenView, type CamView, type Changes, type Focus } from './follow';
 import { Gizmo, GIZMO_PX, type Handle, type Placement } from './gizmo';
 import { COLORS, Materials } from './materials';
 import { angleStep, axisParam, DEG, faceRectPixels, gimbalAxes, moveStep, perpendicular, presetDirection, ringAngle, snap, uvToPixel, worldPerPixel } from './math';
@@ -130,8 +131,8 @@ export class ViewportController {
   /** Claude's changes waiting for the camera (see FOLLOW_WAIT_MS). */
   private pending: Changes | null = null;
   private pendingTimer = 0;
-  /** Where Claude changed something last (shown again when following resumes). */
-  private lastFocus: Focus | null = null;
+  /** What Claude did last (shown again when following resumes): where it changed something, or the direction of its render. */
+  private last: { focus: Focus } | { render: Vec3 } | null = null;
   /** The camera gliding to Claude's changes. */
   private glide: { from: CamView; to: CamView; start: number } | null = null;
   private readonly cleanup: (() => void)[] = [];
@@ -302,18 +303,27 @@ export class ViewportController {
         if (box) this.rig.frame(box);
         break;
       }
-      case 'follow':
-        // Switched on or resumed: show Claude's latest change while it still works.
-        if (this.lastFocus && editor.lock.holder === 'claude') this.showFocus(this.lastFocus);
+      case 'follow': {
+        // Switched on or resumed: show what Claude did last while it still works.
+        const last = this.last;
+        if (last && editor.lock.holder === 'claude') {
+          if ('focus' in last) this.showFocus(last.focus);
+          else this.showRender(last.render);
+        }
         break;
+      }
     }
     this.requestRender();
   }
 
   // ---- following Claude (follow.ts) --------------------------------------------
 
-  /** Collects Claude's changes; the camera moves once their texture patches are in. */
+  /** Collects Claude's changes; the camera moves once their texture patches are in. A render turns the camera at once. */
   private onClaudeChange(c: ClaudeChange): void {
+    if (c.kind === 'render') {
+      this.onClaudeRender(renderDirection(c.yaw, c.pitch));
+      return;
+    }
     const p = (this.pending ??= { touched: [], gone: [], painted: [] });
     if (c.kind === 'update') {
       p.touched.push(...c.touched);
@@ -324,7 +334,8 @@ export class ViewportController {
     if (!this.pendingTimer) this.pendingTimer = window.setTimeout(() => this.followChanges(), FOLLOW_WAIT_MS);
   }
 
-  private followChanges(): void {
+  /** Moves the camera to the changes collected (move false: only remembers where they are). */
+  private followChanges(move = true): void {
     this.pendingTimer = 0;
     const p = this.pending;
     this.pending = null;
@@ -332,8 +343,23 @@ export class ViewportController {
     if (!p || !doc || this.disposed) return;
     const focus = changeFocus(doc, p, editor.isolated);
     if (!focus) return;
-    this.lastFocus = focus;
-    if (editor.follow && !editor.followPaused) this.showFocus(focus);
+    this.last = { focus };
+    if (move && editor.follow && !editor.followPaused) this.showFocus(focus);
+  }
+
+  /**
+   * Claude looked at the model (the render tool): the camera turns to the
+   * render's direction. Only while Claude holds the lock, like the rest of
+   * following (Claude may render while the human is editing). Changes still
+   * waiting for the camera stay where they are: the render came after them.
+   */
+  private onClaudeRender(dir: Vec3): void {
+    if (this.pendingTimer) {
+      clearTimeout(this.pendingTimer);
+      this.followChanges(false);
+    }
+    this.last = { render: dir };
+    if (editor.follow && !editor.followPaused && editor.lock.holder === 'claude') this.showRender(dir);
   }
 
   /** Moves the camera (as little as follow.ts allows) to show a focus, unless the human is using the view. */
@@ -342,7 +368,20 @@ export class ViewportController {
     if (!doc || this.drag || this.painting || this.press) return;
     const from = this.rig.view();
     const to = planFollow(from, this.rig.lens(), focus, modelSphere(doc, editor.isolated), this.hidden(focus, doc));
-    if (!to) return;
+    if (to) this.glideTo(from, to);
+  }
+
+  /** Turns the camera to a render's direction and shows the whole model (follow.ts planRender), unless the human is using the view. */
+  private showRender(dir: Vec3): void {
+    const doc = editor.doc;
+    if (!doc || this.drag || this.painting || this.press) return;
+    const from = this.rig.view();
+    const to = planRender(from, this.rig.lens(), dir, modelSphere(doc, editor.isolated));
+    if (to) this.glideTo(from, to);
+  }
+
+  /** Moves the camera from a view to another: a glide of FOLLOW_MOVE_MS, or a jump when the system asks for less motion. */
+  private glideTo(from: CamView, to: CamView): void {
     if (reducedMotion()) {
       this.glide = null;
       this.rig.setView(to);

@@ -10,7 +10,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -357,6 +359,47 @@ func TestModelLifecycle(t *testing.T) {
 	text, _ = callTool(t, cs, "render", map[string]any{"model": "block/stone", "view": "sheet", "size": 64})
 	mustContain(t, text, "[block/stone] rendered sheet (iso, iso back, front, top) 64px (texture)")
 	fails(t, cs, "edit", map[string]any{"model": "block/stone", "ops": []any{map[string]any{"op": "set", "id": "c2", "light_emission": 16}}}, "INVALID_OP")
+}
+
+// The editors turn their camera to what Claude renders (EventRender).
+func TestRenderTellsTheEditors(t *testing.T) {
+	e := newEnv(t)
+	cs := e.connect()
+	ok(t, cs, "model", map[string]any{"action": "new", "model": "entity/wolf"})
+	ok(t, cs, "edit", map[string]any{"ops": wolfOps})
+	d, err := e.mgr.Get("entity/wolf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var got []core.RenderView
+	var actors []core.Actor
+	cancel := d.Subscribe(func(ev core.Event) {
+		if ev.Type == core.EventRender {
+			mu.Lock()
+			got = append(got, ev.Render)
+			actors = append(actors, ev.Actor)
+			mu.Unlock()
+		}
+	})
+	defer cancel()
+	ok(t, cs, "render", map[string]any{"size": 64})
+	ok(t, cs, "render", map[string]any{"view": "top", "size": 64})
+	ok(t, cs, "render", map[string]any{"view": "sheet", "size": 64})
+	ok(t, cs, "render", map[string]any{"view": "front", "yaw": 200, "pitch": -15, "size": 64})
+	ok(t, cs, "render", map[string]any{"show": "uv", "size": 64})            // no 3D view: no event
+	fails(t, cs, "render", map[string]any{"view": "sideways"}, "INVALID_OP") // failed: no event
+	mu.Lock()
+	defer mu.Unlock()
+	want := []core.RenderView{{View: "iso", Yaw: 45, Pitch: 30}, {View: "top", Yaw: 180, Pitch: 90}, {View: "sheet", Yaw: 45, Pitch: 30}, {Yaw: 200, Pitch: -15}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("render events = %+v, want %+v", got, want)
+	}
+	for _, a := range actors {
+		if a.Kind != core.Claude || a.ID == "" {
+			t.Fatalf("render event actor = %+v, want this Claude connection", a)
+		}
+	}
 }
 
 func TestSelectionAndArguments(t *testing.T) {

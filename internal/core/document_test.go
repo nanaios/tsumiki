@@ -531,6 +531,15 @@ func TestEventsOrderAndContent(t *testing.T) {
 	if got := d.Selection(); !slices.Equal(got, []string{"g1", "c1"}) {
 		t.Fatalf("Selection = %v", got)
 	}
+	// Claude's render reaches the editors and changes nothing.
+	d.Rendered(claudeA, RenderView{View: "sheet", Yaw: 45, Pitch: 30})
+	evs = rec.take()
+	if len(evs) != 1 || evs[0].Type != EventRender || evs[0].Actor != claudeA || evs[0].Render != (RenderView{View: "sheet", Yaw: 45, Pitch: 30}) || evs[0].Rev != 3 || !evs[0].Saved {
+		t.Fatalf("render events = %+v", evs)
+	}
+	if d.Rev() != 3 || !d.Saved() {
+		t.Fatalf("after Rendered: rev %d, saved %v", d.Rev(), d.Saved())
+	}
 	// Deleted parts leave the selection.
 	mustEdit(t, d, claudeA, "", `{"op":"delete","ids":["c1"]}`)
 	if got := d.Selection(); !slices.Equal(got, []string{"g1"}) {

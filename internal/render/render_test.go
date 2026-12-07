@@ -674,6 +674,36 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
+func TestCamera(t *testing.T) {
+	m := dieModel()
+	yaw, pitch := 30.0, -10.0
+	for _, tc := range []struct {
+		name       string
+		kind       model.Kind
+		o          Options
+		yaw, pitch float64
+		ok         bool
+	}{
+		{"default iso", model.KindBlock, Options{}, 45, 30, true},
+		{"top", model.KindBlock, Options{View: "top"}, 180, 90, true},
+		{"bottom", model.KindItem, Options{View: "bottom"}, 180, -90, true},
+		{"left", model.KindEntity, Options{View: "left"}, -90, 0, true},
+		{"sheet: its first view", model.KindEntity, Options{View: ViewSheet}, 45, 30, true},
+		{"explicit angles win over the view", model.KindBlock, Options{View: "front", Yaw: &yaw, Pitch: &pitch}, 30, -10, true},
+		{"only a yaw", model.KindBlock, Options{Yaw: &yaw}, 30, 0, true},
+		{"uv has no camera", model.KindBlock, Options{View: "front", Show: ShowUV}, 0, 0, false},
+	} {
+		n, err := Normalize(m, tc.o)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		y, p, ok := Camera(tc.kind, n)
+		if y != tc.yaw || p != tc.pitch || ok != tc.ok {
+			t.Errorf("%s: Camera = %v, %v, %v; want %v, %v, %v", tc.name, y, p, ok, tc.yaw, tc.pitch, tc.ok)
+		}
+	}
+}
+
 func TestDeterministicAndConcurrent(t *testing.T) {
 	m := bigModel(40)
 	first, err := Render(m, Options{Highlight: []string{"g1"}})

@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/nanaios/tsumiki/internal/core"
 	"github.com/nanaios/tsumiki/internal/model"
 	"github.com/nanaios/tsumiki/internal/render"
 )
@@ -92,6 +93,10 @@ func (c *call) render(a RenderArgs) *mcp.CallToolResult {
 	png, err := render.Render(m, n)
 	if err != nil {
 		return errorResult(m.ID, err)
+	}
+	// The editors turn their camera to what Claude looks at.
+	if yaw, pitch, ok := render.Camera(m.Kind, n); ok {
+		d.Rendered(c.actor(), core.RenderView{View: n.View, Yaw: yaw, Pitch: pitch})
 	}
 	view := n.View
 	switch {

@@ -265,6 +265,18 @@ func TestWebSocketEditsReachEveryEditor(t *testing.T) {
 	if s := b.until("selection"); !slices.Equal(anyStrings(s["ids"]), []string{"c1"}) {
 		t.Fatalf("selection = %v", s)
 	}
+
+	// Claude's render: every editor gets its camera angles.
+	d, err := e.mgr.Get("entity/wolf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Rendered(core.Actor{Kind: core.Claude, ID: "conn-1"}, core.RenderView{Yaw: 22.5, Pitch: -10})
+	for _, r := range []msg{a.until("render"), b.until("render")} {
+		if len(r) != 4 || r.str("view") != "" || r["yaw"] != 22.5 || r["pitch"] != -10.0 {
+			t.Fatalf("render = %v", r)
+		}
+	}
 	b.send(map[string]any{"t": "undo", "id": 4})
 	if ack, before := b.ackWith(4); ack["ok"] != true || ack.num("rev") != 4 || find(before, "tex") == nil {
 		t.Fatalf("undo ack = %v", ack)

@@ -104,8 +104,20 @@ const (
 	EventLock      = "lock"      // the lock state changed (including requests)
 	EventSaved     = "saved"     // the saved flag changed
 	EventSelection = "selection" // the human selection changed
+	EventRender    = "render"    // Claude rendered the model (nothing changed)
 	EventClosed    = "closed"    // the document was unloaded (or the process stops)
 )
+
+// RenderView is the camera of an image Claude rendered (EventRender). The
+// editor turns its 3D view the same way ("Follow Claude").
+type RenderView struct {
+	// View is the view name ("iso", "front", ..., "sheet"), "" for explicit
+	// angles.
+	View string
+	// Yaw and Pitch are the camera angles in degrees, as the render tool
+	// counts them (the sheet: its first view's, iso).
+	Yaw, Pitch float64
+}
 
 // Event is delivered to subscribers after each change of a Document.
 //
@@ -125,6 +137,8 @@ type Event struct {
 	Saved   bool      // EventSaved, EventUpdate
 	// Selection is the human selection (EventSelection).
 	Selection []string
+	// Render is the camera of Claude's render (EventRender).
+	Render RenderView
 }
 
 // Snapshot is the full state sent to an editor when it connects.

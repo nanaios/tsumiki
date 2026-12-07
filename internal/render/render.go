@@ -223,6 +223,22 @@ func angles(o Options) (yaw, pitch float64) {
 	return a[0], a[1]
 }
 
+// Camera returns the camera angles in degrees (see Options) of options
+// normalized for a model of kind k: the view's angles, the explicit yaw and
+// pitch, or for the sheet the angles of its first view (iso). ok is false
+// for show "uv", which draws no 3D view.
+func Camera(k model.Kind, o Options) (yaw, pitch float64, ok bool) {
+	switch {
+	case o.Show == ShowUV:
+		return 0, 0, false
+	case o.View == ViewSheet:
+		v := SheetViews(k)[0]
+		return v.Yaw, v.Pitch, true
+	}
+	yaw, pitch = angles(o)
+	return yaw, pitch, true
+}
+
 // findTexture returns the texture with the given ID, else the first one
 // with that name, or nil.
 func findTexture(m *model.Model, ref string) *model.Texture {

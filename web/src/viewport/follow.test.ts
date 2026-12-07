@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../lib/types';
 import {
@@ -14,6 +15,9 @@ import {
   onScreen,
   paintedFaces,
   planFollow,
+  planRender,
+  renderDirection,
+  screenUp,
   turnToward,
   tweenView,
   type CamView,
@@ -229,6 +233,69 @@ describe('planFollow', () => {
     // Near the center there is no side to turn to; painted faces keep their own rule.
     expect(planFollow(back, persp, at([0, 0, -2], 3), model, true)).toBeNull();
     expect(planFollow(back, persp, at([0, 0, -15], 3, [0, 0, 1]), model, true)).toBeNull();
+  });
+});
+
+describe('Claude renders', () => {
+  /** The image axes of the server's render camera (internal/render newCamera): screen right and up. */
+  function renderAxes(yaw: number, pitch: number): { right: Vec3; up: Vec3 } {
+    const [sy, cy] = [Math.sin((yaw * Math.PI) / 180), Math.cos((yaw * Math.PI) / 180)];
+    const [sp, cp] = [Math.sin((pitch * Math.PI) / 180), Math.cos((pitch * Math.PI) / 180)];
+    const toward = new THREE.Vector3(sy * cp, sp, -cy * cp);
+    const up = new THREE.Vector3(-sy * sp, cp, cy * sp);
+    const right = up.clone().cross(toward);
+    return { right: [right.x, right.y, right.z], up: [up.x, up.y, up.z] };
+  }
+
+  /** The screen axes of the editor's camera looking from dir with the world's up (CameraRig.look). */
+  function editorAxes(dir: Vec3): { right: Vec3; up: Vec3 } {
+    const cam = new THREE.PerspectiveCamera();
+    cam.position.set(dir[0] * 50, dir[1] * 50, dir[2] * 50);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    return { right: [right.x, right.y, right.z], up: [up.x, up.y, up.z] };
+  }
+
+  it('looks from the render angles, with the same side at the top of the screen', () => {
+    // The named views (front, back, left, right, top, bottom, iso, iso back) and explicit angles.
+    const angles: [number, number][] = [[0, 0], [180, 0], [-90, 0], [90, 0], [180, 90], [180, -90], [45, 30], [225, 30], [0, 90], [30, -90], [200, -15], [720, 10]];
+    for (const [yaw, pitch] of angles) {
+      const want = renderAxes(yaw, pitch);
+      const got = editorAxes(renderDirection(yaw, pitch));
+      expectVec(got.right, want.right, 3);
+      expectVec(got.up, want.up, 3);
+    }
+    expectVec(renderDirection(0, 0), [0, 0, -1]);
+    expectVec(renderDirection(90, 0), [1, 0, 0]);
+    // Straight above, it tilts by a hair only.
+    expect(angleDeg(renderDirection(180, 90), [0, 1, 0])).toBeCloseTo(0.01, 6);
+  });
+
+  it('shows the whole model from the render angles', () => {
+    const view: CamView = { target: [100, 0, 0], dir: [0, 0, -1], half: 3 };
+    const model = { center: [0, 8, 0] as Vec3, radius: 12 };
+    const v = planRender(view, persp, renderDirection(45, 30), model)!;
+    expectVec(v.target, [0, 8, 0]);
+    expectVec(v.dir, renderDirection(45, 30));
+    expect(v.half).toBeCloseTo(fitHalf(12, persp), 6);
+    // Already there: no move.
+    expect(planRender(v, persp, renderDirection(45, 30), model)).toBeNull();
+    // An empty model: turns around the current target, keeping the zoom.
+    const e = planRender(view, persp, [1, 0, 0], null)!;
+    expect(e).toEqual({ target: [100, 0, 0], dir: [1, 0, 0], half: 3 });
+  });
+
+  it('turns the screen around when only the side at the top differs (seen from straight above)', () => {
+    const model = { center: [0, 0, 0] as Vec3, radius: 10 };
+    const top = planRender({ target: [0, 0, 0], dir: [0, 0, -1], half: 20 }, persp, renderDirection(180, 90), model)!;
+    expectVec(screenUp(top.dir), [0, 0, -1], 3); // north at the top
+    // Yaw 0 from above has south at the top: nearly the same direction, but a move.
+    const south = planRender(top, persp, renderDirection(0, 90), model)!;
+    expect(angleDeg(south.dir, top.dir)).toBeLessThan(0.1);
+    expectVec(screenUp(south.dir), [0, 0, 1], 3);
   });
 });
 

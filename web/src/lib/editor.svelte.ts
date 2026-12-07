@@ -109,7 +109,7 @@ export class EditorState {
   forceDialog = $state(false);
   /** View-only isolation ("hide everything except selection", key I): the IDs kept visible, or null. */
   isolated = $state.raw<string[] | null>(null);
-  /** "Follow Claude": the 3D view's camera moves to Claude's changes (viewport/follow.ts). Kept in localStorage. */
+  /** "Follow Claude": the 3D view's camera moves to Claude's changes and turns to the angles of its renders (viewport/follow.ts). Kept in localStorage. */
   follow = $state(loadFollow());
   /** Following is paused because the human moved the camera while Claude held the lock (until that lock ends or resumeFollow). */
   followPaused = $state(false);
@@ -251,6 +251,9 @@ export class EditorState {
         break;
       case 'selection':
         this.sharedSelection = m.ids;
+        break;
+      case 'render':
+        this.emitClaude({ kind: 'render', view: m.view, yaw: m.yaw, pitch: m.pitch });
         break;
       case 'error':
         if (m.code === 'NOT_FOUND' || m.code === 'INVALID_OP') {
@@ -424,7 +427,7 @@ export class EditorState {
 
   // ---- following Claude with the camera (viewport/follow.ts) ----
 
-  /** Switches "Follow Claude" on or off (remembered). Switching it on shows Claude's latest change. */
+  /** Switches "Follow Claude" on or off (remembered). Switching it on shows Claude's latest change or render. */
   setFollow(on: boolean): void {
     this.follow = on;
     this.followPaused = false;
@@ -437,13 +440,13 @@ export class EditorState {
     if (this.follow && !this.followPaused && this.lock.holder === 'claude') this.followPaused = true;
   }
 
-  /** Ends a pause: shows Claude's latest change and follows again. */
+  /** Ends a pause: shows Claude's latest change or render and follows again. */
   resumeFollow(): void {
     this.followPaused = false;
     this.viewCommand({ type: 'follow' });
   }
 
-  /** Calls fn for every change Claude makes (an update, then the pixels it painted). */
+  /** Calls fn for every change Claude makes (an update, then the pixels it painted) and every render it looks at. */
   onClaudeChange(fn: (c: ClaudeChange) => void): () => void {
     this.claudeListeners.add(fn);
     return () => this.claudeListeners.delete(fn);

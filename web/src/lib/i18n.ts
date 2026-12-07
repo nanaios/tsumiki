@@ -86,9 +86,9 @@ const ja = {
   'lock.forceMessage': 'Claude の作業を止めて編集権を取りますか？ Claude のこれまでの変更は残ります',
   'lock.forceConfirm': '編集権を取る',
   'follow.button': 'カメラで追う',
-  'follow.hint': 'Claude が変えた場所へ 3D ビューのカメラを動かします。自分でカメラを動かすと一時停止します',
+  'follow.hint': 'Claude が変えた場所へ 3D ビューのカメラを動かします。Claude が画像でモデルを確かめたときは、同じ角度に合わせます。自分でカメラを動かすと一時停止します',
   'follow.resume': '追従を再開',
-  'follow.resumeHint': 'カメラを動かしたので追従を止めています。押すと、Claude が最後に変えた場所を映して追従に戻ります',
+  'follow.resumeHint': 'カメラを動かしたので追従を止めています。押すと、Claude が最後に変えた場所か、最後に確かめた角度を映して追従に戻ります',
 
   // status bar and overlays
   'status.saved': '保存済み',
@@ -401,9 +401,9 @@ const en: Record<MessageKey, string> = {
   'lock.forceMessage': "Stop Claude's work and take the lock? Claude's changes so far are kept.",
   'lock.forceConfirm': 'Take the lock',
   'follow.button': 'Follow Claude',
-  'follow.hint': "Moves the 3D view's camera to what Claude changes. Moving the camera yourself pauses it",
+  'follow.hint': "Moves the 3D view's camera to what Claude changes, and to the angle Claude looks from when it renders the model. Moving the camera yourself pauses it",
   'follow.resume': 'Resume following',
-  'follow.resumeHint': "Following is paused because you moved the camera. Shows Claude's latest change and follows again",
+  'follow.resumeHint': "Following is paused because you moved the camera. Shows Claude's latest change or the angle it last looked from, and follows again",
 
   'status.saved': 'Saved',
   'status.unsaved': 'Unsaved',

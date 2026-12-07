@@ -1,7 +1,8 @@
 <script lang="ts">
   // The lock band under the top bar, always visible: who may edit the model
   // now. Claude: its current label, the "Follow Claude" switch (the camera
-  // moves to Claude's changes; "Resume following" while paused) and "Take
+  // moves to Claude's changes and turns to the angles of its renders;
+  // "Resume following" while paused) and "Take
   // over…" (opens the force dialog). You: the seconds until the lock is
   // released when idle, and Claude's request for the lock. Free: either
   // side can edit.

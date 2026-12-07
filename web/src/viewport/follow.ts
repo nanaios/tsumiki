@@ -20,11 +20,15 @@
 //     the target, keeping the zoom unless the target does not fit;
 //   - a tiny target: the camera zooms in on it, but never closer than half
 //     the distance that shows the whole model.
+//
+// Claude's renders (planRender): when Claude looks at the model with the
+// render tool, the camera turns to the same angles and shows the whole
+// model, as the render does.
 
 import { ancestors, cubeLocalCorners, effectiveVisible, faceCorners } from '../lib/geometry';
 import { DIRS, type Dir, type Doc, type PaintedRect, type Vec3 } from '../lib/types';
 import { cubesOf } from './editops';
-import { DEG, boxSphere, distanceForHalfHeight, faceRectPixels, fitDistance, fitOrthoHalfHeight, halfHeightAt, rotateZYX } from './math';
+import { DEG, boxSphere, distanceForHalfHeight, faceRectPixels, fitDistance, fitOrthoHalfHeight, halfHeightAt, rotateZYX, yawPitchDirection } from './math';
 import { FACE_NORMALS, faceTextureId } from './meshdata';
 import { isolationSet } from './preview';
 
@@ -383,6 +387,38 @@ export function planFollow(view: CamView, lens: Lens, focus: Focus, model: Spher
   }
   if (visible && Math.abs(next.half / current - 1) <= 0.05) return null;
   return sameView(view, next) ? null : next;
+}
+
+/**
+ * The largest pitch (degrees) the camera takes for a render. Straight above
+ * or below, the orbit has no up; just short of it, the screen shows the
+ * same side at the top as the render (north at the top for the top view).
+ */
+export const MAX_RENDER_PITCH = 89.99;
+
+/** The direction from the target to the camera for a render's yaw and pitch (degrees, as the render tool counts them). */
+export function renderDirection(yaw: number, pitch: number): Vec3 {
+  const p = Math.max(-MAX_RENDER_PITCH, Math.min(MAX_RENDER_PITCH, pitch));
+  return yawPitchDirection(yaw, p);
+}
+
+/**
+ * The view for a render Claude looked at: the render's direction (see
+ * renderDirection) on the whole drawn model, as the render frames it, or,
+ * for an empty model, around the current target. Null when the camera
+ * already shows it.
+ */
+export function planRender(view: CamView, lens: Lens, dir: Vec3, model: Sphere | null): CamView | null {
+  const d = unit(dir);
+  const next: CamView = model ? { target: model.center, dir: d, half: fitHalf(model.radius, lens) } : { target: view.target, dir: d, half: view.half };
+  // Seen from straight above or below, nearly the same direction can still put another side at the top of the screen.
+  return sameView(view, next) && angleDeg(screenUp(view.dir), screenUp(d)) <= 1 ? null : next;
+}
+
+/** The way up on the screen for a camera looking along -dir with the world's up, as OrbitControls places it (from straight above: the side away from the camera's tilt). */
+export function screenUp(dir: Vec3): Vec3 {
+  const d = unit(dir);
+  return unit(sub([0, 1, 0], scale(d, d[1])));
 }
 
 /** The view a fraction t (0..1) of the way from a to b: straight for the target, along the great circle for the direction, steady for the zoom. */

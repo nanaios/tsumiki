@@ -212,6 +212,16 @@ export interface SelectionMessage {
   ids: string[];
 }
 
+/** Claude rendered the model (the render tool; nothing changed). "Follow Claude" turns the 3D view the same way. */
+export interface RenderMessage {
+  t: 'render';
+  /** The view name ("iso", "front", ..., "sheet"), "" for explicit angles. */
+  view: string;
+  /** Camera angles in degrees, as the render tool counts them (yaw 0 = front, 90 = right side; pitch 90 = from above); the sheet gives its first view's (iso). */
+  yaw: number;
+  pitch: number;
+}
+
 export interface AckMessage {
   t: 'ack';
   id: number;
@@ -245,6 +255,7 @@ export type ServerMessage =
   | LockMessage
   | SavedMessage
   | SelectionMessage
+  | RenderMessage
   | AckMessage
   | ModelsMessage
   | ErrorMessage
@@ -264,7 +275,7 @@ export type ViewCommand =
   | { type: 'preset'; preset: CameraPreset }
   | { type: 'toggle_projection' }
   | { type: 'focus_selection' }
-  /** Show Claude's latest change ("Follow Claude" was switched on or resumed). */
+  /** Show what Claude did last: its latest change or render ("Follow Claude" was switched on or resumed). */
   | { type: 'follow' };
 
 /** Texture pixels Claude changed (one `tex` message). */
@@ -277,10 +288,13 @@ export interface PaintedRect {
 }
 
 /**
- * A change Claude made, passed from the editor to the 3D view, which moves
- * the camera to it ("Follow Claude", viewport/follow.ts). An update comes
- * first; the pixels it painted follow as `paint` with the same revision.
+ * What Claude did, passed from the editor to the 3D view, which moves the
+ * camera to it ("Follow Claude", viewport/follow.ts). A change comes as an
+ * update first; the pixels it painted follow as `paint` with the same
+ * revision. `render`: Claude looked at the model from these angles (the
+ * render tool; degrees, see RenderMessage).
  */
 export type ClaudeChange =
   | { kind: 'update'; rev: number; touched: string[]; before: Doc | null; after: Doc }
-  | { kind: 'paint'; rev: number; rect: PaintedRect };
+  | { kind: 'paint'; rev: number; rect: PaintedRect }
+  | { kind: 'render'; view: string; yaw: number; pitch: number };
