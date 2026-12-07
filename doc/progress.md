@@ -94,7 +94,7 @@
    - 案：Claude は `paint_face` と `rect` の `color` に色の並び（2〜16色）を渡し、向きを `angle`（CSS と同じ数え方）で決める。エディタは描画の道具に「グラデーション」を足す（塗りつぶしと同じ範囲に、ドラッグでメインの色からサブの色へ。結果は `pixels` の操作で送る）。書き込みは置き換えのまま。重ね方、レイヤー、段、放射は入れない。
    - 見本の画像（`doc/images/gradient-*.png`）は、使い捨ての試作（HTML と JavaScript）とヘッドレスの Chrome で作った。試作は残していない。
    - 実装（2026-12-07、ユーザーの依頼「資料を参考に実装して」）：「まだ決めていないこと」はどれも案のとおり（decisions.md）。Go は `internal/paint/gradient.go`（色の並びと `angle` の読み取り、計算、混ぜ方）と `rect`、`paint_face` の対応、テスト `gradient_test.go`。help は `texture`、`texture.ops`、`quality` と、プラグインのスキルを更新。画面は `web/src/lib/paint.ts`（`Stroke` の道具 `gradient`、`mixRGBA`、`gradientT`）、道具の型、上のバーと UV パネルのボタン、アイコン、文言（日本語と英語）、テスト。資料は contract §4 と §14、spec、usage、decisions。
-   - 確かめたこと：`go build ./...`、`go vet ./internal/paint/`、`go test ./internal/paint/`（新しいテストを含む）、`vitest` の paint、i18n、strings、shortcuts の4ファイル、`svelte-check`（0 エラー）。使用量の都合で、全体の `go test -race ./...`（e2e を含む）と全体の `vitest`、画面での動作確認、実際の Claude での確認はまだ。
+   - 確かめたこと：`go build ./...`、`go vet ./internal/paint/`、`gofmt`、全体の `go test ./...`（e2e を含む。`-race` なし）、全体の `vitest`（346 件）、`svelte-check`（0 エラー）。使用量の都合で、`go test -race ./...`、画面で道具を使う確認、実際の Claude での確認はまだ。
    - 次：全体のテストと、画面で道具を使う確認（UV パネルと 3D ビュー）、実際の Claude に頼んで塗ってもらう確認。
 
 ## 第5組で確かめたこと
