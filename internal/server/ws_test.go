@@ -374,19 +374,27 @@ func TestWebSocketListAndCreate(t *testing.T) {
 		t.Fatalf("models = %v", m)
 	}
 	c.send(map[string]any{"t": "create", "id": 1, "kind": "block", "name": "stone", "texture_size": []any{32, 32}})
-	if a := c.ack(1); a["ok"] != true || a.obj("result").str("model") != "block/stone" {
+	a, before := c.ackWith(1)
+	if a["ok"] != true || a.obj("result").str("model") != "block/stone" {
 		t.Fatalf("create: %v", a)
 	}
-	for {
-		m := c.until("models")
-		list := m["models"].([]any)
-		if len(list) == 1 {
-			info := msg(list[0].(map[string]any))
-			if info.str("id") != "block/stone" || info.str("kind") != "block" || info["loaded"] != true {
-				t.Fatalf("list entry = %v", info)
-			}
-			break
+	// The manager sends the new list from the background, so it may come
+	// before or after the ack.
+	oneModel := func(m msg) bool { return m.str("t") == "models" && len(m["models"].([]any)) == 1 }
+	var list msg
+	for _, m := range before {
+		if oneModel(m) {
+			list = m
 		}
+	}
+	for list == nil {
+		if m := c.until("models"); oneModel(m) {
+			list = m
+		}
+	}
+	info := msg(list["models"].([]any)[0].(map[string]any))
+	if info.str("id") != "block/stone" || info.str("kind") != "block" || info["loaded"] != true {
+		t.Fatalf("list entry = %v", info)
 	}
 	c.send(map[string]any{"t": "create", "id": 2, "kind": "block", "name": "stone"})
 	if a := c.ack(2); a.obj("error").str("code") != model.CodeAlreadyExists {
@@ -412,7 +420,7 @@ func TestWebSocketListAndCreate(t *testing.T) {
 	ed := e.dial(t)
 	ed.hello("block/stone", "tab-2")
 	ed.send(map[string]any{"t": "export", "id": 9})
-	a := ed.ack(9)
+	a = ed.ack(9)
 	written := anyStrings(a.obj("result")["written"])
 	if a["ok"] != true || len(written) != 4 || written[0] != "src/main/resources/assets/testmod/models/block/stone.json" {
 		t.Fatalf("export: %v", a)
