@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/nanaios/tsumiki/internal/workspace"
@@ -132,12 +133,56 @@ func ensureDaemon(ctx context.Context, root, exe, version string, log *slog.Logg
 		}
 		log.Warn("the workspace's port answers as another program; moved to a new port", "old", old, "port", entry.Port, "reason", perr)
 	}
+	started, h, err := startDaemon(ctx, root, exe, version, entry, log)
+	// Another program may take the port between the probe above and the
+	// start, and then the new process cannot listen and ends. Then the
+	// workspace moves to another port and the process is started once more.
+	var ended *endedAtStartupError
+	if err == nil || !errors.As(err, &ended) || ctx.Err() != nil || !portTaken(entry.Port) {
+		return started, h, err
+	}
+	// The process of this workspace that another relay started at the same
+	// moment may hold the port: never start a second one on another port.
+	if h, st, _ := probe(ctx, root, entry); st == probeOK {
+		return entry, h, nil
+	}
+	old := entry.Port
+	entry, rerr := workspace.Reallocate(root)
+	if rerr != nil {
+		return started, h, err
+	}
+	log.Warn("the Tsumiki process ended at startup and its port is taken; moved to a new port", "old", old, "port", entry.Port)
 	return startDaemon(ctx, root, exe, version, entry, log)
+}
+
+// spawnServe starts the resident process (a variable so that tests can
+// replace it).
+var spawnServe = spawn
+
+// endedAtStartupError is the error of startDaemon when the started process
+// ended without answering.
+type endedAtStartupError struct {
+	exit error
+	log  string
+}
+
+func (e *endedAtStartupError) Error() string {
+	return fmt.Sprintf("the Tsumiki process ended at startup (%v); see %s", e.exit, e.log)
+}
+
+// portTaken reports whether something listens on 127.0.0.1:port.
+func portTaken(port int) bool {
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return true
+	}
+	_ = ln.Close()
+	return false
 }
 
 // startDaemon starts the resident process and waits until it answers.
 func startDaemon(ctx context.Context, root, exe, version string, entry workspace.Entry, log *slog.Logger) (workspace.Entry, health, error) {
-	cmd, err := spawn(exe, root)
+	cmd, err := spawnServe(exe, root)
 	if err != nil {
 		return entry, health{}, err
 	}
@@ -159,7 +204,7 @@ func startDaemon(ctx context.Context, root, exe, version string, entry workspace
 		}
 		if time.Now().After(deadline) {
 			if gone {
-				return entry, health{}, fmt.Errorf("the Tsumiki process ended at startup (%v); see %s", exitErr, daemonLogPath(root))
+				return entry, health{}, &endedAtStartupError{exit: exitErr, log: daemonLogPath(root)}
 			}
 			return entry, health{}, fmt.Errorf("the Tsumiki process did not answer on port %d within %s (last error: %v); see %s",
 				entry.Port, startTimeout, perr, daemonLogPath(root))

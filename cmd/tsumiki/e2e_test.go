@@ -170,6 +170,29 @@ func mustOK(t *testing.T, cs *mcp.ClientSession, logs *syncBuffer, name string, 
 	return res
 }
 
+// logDaemonOnFailure prints the end of the resident process's logs of the
+// workspace at root when the test fails: they are in a temporary folder
+// that goes away with the test.
+func logDaemonOnFailure(t *testing.T, root string) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		for _, name := range []string{"daemon.log.1", "daemon.log"} {
+			data, err := os.ReadFile(filepath.Join(root, ".tsumiki", "logs", name))
+			if err != nil {
+				continue
+			}
+			const keep = 32 << 10
+			if len(data) > keep {
+				data = data[len(data)-keep:]
+			}
+			t.Logf("end of %s:\n%s", name, data)
+		}
+	})
+}
+
 func TestEndToEnd(t *testing.T) {
 	bin := tsumikiBin(t)
 	home := t.TempDir()
@@ -213,6 +236,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Errorf("tsumiki stop (cleanup): %v\n%s%s", err, out, errOut)
 		}
 	})
+	logDaemonOnFailure(t, mod)
 
 	cs, logs := connectRelay(t, bin, filepath.Join(mod, "src"), env)
 	defer cs.Close()

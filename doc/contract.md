@@ -576,6 +576,10 @@ render, ack, models, error, closed.
   detached (Windows: CREATE_NEW_PROCESS_GROUP|DETACHED_PROCESS|
   CREATE_BREAKAWAY_FROM_JOB, retry without BREAKAWAY on failure, no window;
   Unix: Setsid), stdio to the null device; wait up to 15 s for health.
+  If the started process exits without answering (2 s grace after its
+  exit) and its port is now bound by something else: probe once more
+  (this workspace's daemon, started by another relay, answering → use it),
+  else Reallocate the port and start once more (never more than one retry).
 - On upstream failures where the request was certainly not processed
   (connection refused, session not found/404, daemon restarted): restart or
   reconnect once and retry; after a reconnect replay the last `model
