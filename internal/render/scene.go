@@ -242,7 +242,11 @@ func (s *scene) drawCube(m *model.Model, idx int, ref cubeRef, w *[8]vec, pr pro
 		if dot(n, pr.cam.toward) < 1e-6 {
 			continue // back face or edge-on
 		}
-		ff := faceFill{owner: int32(idx), high: high, shade: pr.cam.shade(n)}
+		shade := pr.cam.shade(n)
+		if !c.Shade() {
+			shade = 1 // like the game: no directional shading
+		}
+		ff := faceFill{owner: int32(idx), high: high, shade: shade}
 		var uv [4][2]float64
 		if flat {
 			ff.color, ff.plain = partColor(ref.top).scale(ff.shade), true

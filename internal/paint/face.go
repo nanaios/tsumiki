@@ -42,7 +42,7 @@ func (s *state) opPaintFace(a *args) error {
 	if err != nil {
 		return err
 	}
-	base, err := a.reqStr("color")
+	cf, err := colorFieldOf(a)
 	if err != nil {
 		return err
 	}
@@ -129,8 +129,14 @@ func (s *state) opPaintFace(a *args) error {
 		if !hasSeed {
 			p.seed = defaultSeed(cube.ID, d)
 		}
-		if p.base, err = parseColor(base, t); err != nil {
-			return a.errf(`"color": %v`, err)
+		colors, err := cf.resolve(a, t)
+		if err != nil {
+			return err
+		}
+		p.base = colors[0]
+		if cf.gradient() {
+			_, _, w, h := p.frame.local(full.Min.X, full.Min.Y)
+			p.grad = newGradientFill(colors, cf.angle, w, h)
 		}
 		if border != nil {
 			if p.borderColor, err = parseColor(border.color, t); err != nil {
@@ -411,6 +417,14 @@ func (f *faceFrame) along(axis, sign, x, y int) (i, n int) {
 	return f.full.Max.Y - 1 - y, n
 }
 
+// local returns pixel (x, y) in the face's own frame: i pixels from its left
+// edge and j from its top edge, and the face's width and height in it.
+func (f *faceFrame) local(x, y int) (i, j, w, h int) {
+	i, w = f.along(f.rightAxis, f.rightSign, x, y)
+	j, h = f.along(f.downAxis, f.downSign, x, y)
+	return i, j, w, h
+}
+
 // shade returns the brightness change of a shading mode at pixel (x, y).
 func (f *faceFrame) shade(shading string, x, y int, faceShade float64) float64 {
 	switch shading {
@@ -488,35 +502,36 @@ type facePainter struct {
 	noise       float64
 	seed        int64
 	base        color.NRGBA
-	borderWidth int // 0 = no border
+	grad        *gradientFill // a list of colors over the face (nil: base)
+	borderWidth int           // 0 = no border
 	borderColor color.NRGBA
 }
 
 // paint writes the face's pixels inside clip.
 func (p *facePainter) paint(cv *canvas, clip image.Rectangle) {
-	if p.noise == 0 && p.borderWidth == 0 && (p.shading == "flat" || p.shading == "face") {
+	if p.grad == nil && p.noise == 0 && p.borderWidth == 0 && (p.shading == "flat" || p.shading == "face") {
 		cv.fillRect(clip, adjust(p.base, p.frame.shade(p.shading, clip.Min.X, clip.Min.Y, p.faceShade)))
 		return
 	}
-	img := cv.writable()
-	for y := clip.Min.Y; y < clip.Max.Y; y++ {
-		for x := clip.Min.X; x < clip.Max.X; x++ {
-			put(img, x, y, p.at(x, y))
-		}
-	}
-	cv.mark(clip)
+	cv.paintRect(clip, p.at)
 }
 
-// at returns the color of pixel (x, y).
+// at returns the color of pixel (x, y): the gradient's color there (or the
+// base color), with the shading and the noise, or the border color.
 func (p *facePainter) at(x, y int) color.NRGBA {
 	if p.borderWidth > 0 && p.frame.inBorder(x, y, p.borderWidth) {
 		return p.borderColor
+	}
+	base := p.base
+	if p.grad != nil {
+		i, j, _, _ := p.frame.local(x, y)
+		base = p.grad.at(i, j)
 	}
 	v := p.frame.shade(p.shading, x, y, p.faceShade)
 	if p.noise > 0 {
 		v += p.noise * noiseAmount * noiseAt(p.seed, x, y)
 	}
-	return adjust(p.base, v)
+	return adjust(base, v)
 }
 
 // noiseAt returns a deterministic value in [-1, 1) for a seed and a pixel.

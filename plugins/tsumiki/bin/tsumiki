@@ -1,0 +1,112 @@
+#!/bin/sh
+# Launcher of the tsumiki program, part of the Tsumiki plugin for Claude Code.
+#
+# Runs the tsumiki program whose version is the plugin's version
+# (.claude-plugin/plugin.json). On first use of a version it downloads that
+# release from GitHub, checks it against the release's checksums.txt and keeps
+# it in ~/.tsumiki/bin/<version>/ ($TSUMIKI_HOME/bin/<version>/).
+#
+#   TSUMIKI_BIN           run this tsumiki program instead (no download)
+#   TSUMIKI_DOWNLOAD_URL  URL of the folder with the release files
+#                         (default: the GitHub release of the plugin's version)
+#
+# Claude Code starts it as the plugin's MCP server ("tsumiki mcp"), and the
+# plugin's bin folder is on the PATH of Claude's shell commands ("tsumiki
+# init"). Windows uses tsumiki.cmd next to this file. stdout belongs to the
+# program (MCP messages), so the launcher writes only to stderr.
+set -eu
+
+if [ -n "${TSUMIKI_BIN:-}" ]; then
+	exec "$TSUMIKI_BIN" "$@"
+fi
+
+die() {
+	echo "tsumiki (plugin launcher): $*" >&2
+	exit 1
+}
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd) || die "cannot find the plugin folder"
+version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*$/\1/p' "$root/.claude-plugin/plugin.json" | head -n 1)
+[ -n "$version" ] || die "no version in $root/.claude-plugin/plugin.json"
+
+case $(uname -s) in
+MINGW* | MSYS* | CYGWIN*)
+	# Git Bash on Windows: the PowerShell script downloads tsumiki.exe if
+	# needed and prints its path. With an empty PSModulePath, Windows
+	# PowerShell loads its own modules and not those of PowerShell 7.
+	exe=$(cygpath -u "${TSUMIKI_HOME:-${USERPROFILE:-$HOME}/.tsumiki}")/bin/$version/tsumiki.exe
+	if [ ! -f "$exe" ]; then
+		exe=$(PSModulePath='' powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$root/scripts/install.ps1")" "$version") || exit 1
+		exe=$(printf '%s' "$exe" | tr -d '\r' | tail -n 1)
+		[ -n "$exe" ] || die "the download script printed no program path"
+		exe=$(cygpath -u "$exe")
+	fi
+	exec "$exe" "$@"
+	;;
+Linux) os=linux ;;
+Darwin) os=darwin ;;
+*) die "there is no Tsumiki release for $(uname -s); build tsumiki from source and set TSUMIKI_BIN to it" ;;
+esac
+
+case $(uname -m) in
+x86_64 | amd64) arch=amd64 ;;
+arm64 | aarch64) arch=arm64 ;;
+*) die "there is no Tsumiki release for $(uname -m); build tsumiki from source and set TSUMIKI_BIN to it" ;;
+esac
+
+home=${TSUMIKI_HOME:-$HOME/.tsumiki}
+dir=$home/bin/$version
+exe=$dir/tsumiki
+
+if [ -x "$exe" ]; then
+	exec "$exe" "$@"
+fi
+
+fetch() { # fetch <url> <file>
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL --retry 2 -o "$2" "$1"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O "$2" "$1"
+	else
+		die "curl or wget is needed to download Tsumiki"
+	fi
+}
+
+sha256() { # sha256 <file>: the lower-case hex digest
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1"
+	elif command -v shasum >/dev/null 2>&1; then
+		shasum -a 256 "$1"
+	else
+		openssl dgst -sha256 -r "$1"
+	fi | awk '{ print tolower($1) }'
+}
+
+name=tsumiki_${version}_${os}_${arch}
+url=${TSUMIKI_DOWNLOAD_URL:-https://github.com/nanaios/tsumiki/releases/download/v$version}
+url=${url%/}
+
+# The Tsumiki user folder is owner-only (the tsumiki program also enforces it).
+umask 077
+mkdir -p "$home/bin" || die "cannot create $home/bin"
+tmp=$(mktemp -d "$home/bin/.download.XXXXXX") || die "cannot create a folder in $home/bin"
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+
+echo "tsumiki (plugin launcher): downloading Tsumiki $version ($os/$arch) from $url (once per version)" >&2
+fetch "$url/$name.tar.gz" "$tmp/$name.tar.gz" || die "could not download $url/$name.tar.gz"
+fetch "$url/checksums.txt" "$tmp/checksums.txt" || die "could not download $url/checksums.txt"
+want=$(awk -v f="$name.tar.gz" '$2 == f || $2 == "*" f { print tolower($1) }' "$tmp/checksums.txt")
+[ -n "$want" ] || die "$name.tar.gz is not listed in checksums.txt"
+[ "$(sha256 "$tmp/$name.tar.gz")" = "$want" ] || die "the checksum of $name.tar.gz does not match checksums.txt"
+tar -xzf "$tmp/$name.tar.gz" -C "$tmp" || die "could not unpack $name.tar.gz"
+[ -x "$tmp/$name/tsumiki" ] || die "$name.tar.gz has no tsumiki program"
+if [ ! -x "$exe" ]; then # another launcher may have finished first
+	rm -rf "$dir"
+	mv "$tmp/$name" "$dir" || die "could not move the program to $dir"
+fi
+rm -rf "$tmp"
+trap - EXIT HUP INT TERM
+echo "tsumiki (plugin launcher): installed $exe" >&2
+
+exec "$exe" "$@"

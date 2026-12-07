@@ -44,6 +44,33 @@ func perFaceOnlyErr(a *args, field string) error {
 	return a.errf("%q can't be edited in box UV (entity) models: face UVs follow from uv_offset, size and mirror (set uv_offset instead), and every face uses the model's texture", a.name(field))
 }
 
+// elementFlags are the cube fields of Minecraft's JSON model elements that
+// only block and item models have.
+var elementFlags = []string{"shade", "light_emission"}
+
+// checkElementFlags rejects elementFlags in entity models.
+func checkElementFlags(a *args, m *model.Model) error {
+	if m.Kind != model.KindEntity {
+		return nil
+	}
+	for _, f := range elementFlags {
+		if a.has(f) {
+			return a.errf("%q is for block and item models only (a field of Minecraft's JSON model elements); entity models don't have it", a.name(f))
+		}
+	}
+	return nil
+}
+
+// elementFlagFields decodes shade (default true) and light_emission
+// (0..15, default 0).
+func elementFlagFields(a *args) (shade bool, light int, err error) {
+	if shade, err = a.boolOr("shade", true); err != nil {
+		return false, 0, err
+	}
+	light, _, err = a.integer("light_emission", 0, model.MaxLightEmission)
+	return shade, light, err
+}
+
 // addGroup implements add_group.
 func (b *batch) addGroup(a *args) error {
 	if err := a.allow("name", "parent", "origin", "rotation", "visible", "index", "as"); err != nil {
@@ -100,11 +127,14 @@ func (b *batch) addGroup(a *args) error {
 
 // addCube implements add_cube.
 func (b *batch) addCube(a *args) error {
-	if err := a.allow("name", "parent", "from", "size", "origin", "rotation", "inflate", "mirror", "uv_offset", "faces", "visible", "index", "as"); err != nil {
+	if err := a.allow("name", "parent", "from", "size", "origin", "rotation", "inflate", "mirror", "uv_offset", "faces", "shade", "light_emission", "visible", "index", "as"); err != nil {
 		return err
 	}
 	m := b.m
 	box := m.UVMode == model.UVBox
+	if err := checkElementFlags(a, m); err != nil {
+		return err
+	}
 	name, ok, err := a.partName("name")
 	if err != nil {
 		return err
@@ -180,6 +210,10 @@ func (b *batch) addCube(a *args) error {
 			return err
 		}
 	}
+	shade, light, err := elementFlagFields(a)
+	if err != nil {
+		return err
+	}
 	visible, err := a.boolOr("visible", true)
 	if err != nil {
 		return err
@@ -196,6 +230,8 @@ func (b *batch) addCube(a *args) error {
 	id, uuid := m.NewCubeID()
 	c := &model.Cube{ID: id, UUID: uuid, Name: name, From: from, Size: size, Origin: origin, Rotation: rotation,
 		Inflate: inflate, Mirror: mirror, UVOffset: uv, Visible: visible}
+	c.SetShade(shade)
+	c.SetLightEmission(light)
 	c.EnsureFaces()
 	if t := m.DefaultTexture(); t != nil {
 		for _, f := range c.Faces {
@@ -475,13 +511,26 @@ func (b *batch) reparent(a *args) error {
 
 // setModel implements set_model.
 func (b *batch) setModel(a *args) error {
-	if err := a.allow("name", "texture_size"); err != nil {
+	if err := a.allow("name", "texture_size", "gui_light"); err != nil {
 		return err
 	}
-	if !a.has("name") && !a.has("texture_size") {
-		return a.errf(`nothing to change: give "name" and/or "texture_size"`)
+	if !a.has("name") && !a.has("texture_size") && !a.has("gui_light") {
+		return a.errf(`nothing to change: give "name", "texture_size" and/or "gui_light"`)
 	}
 	m := b.m
+	light, ok, err := a.str("gui_light")
+	if err != nil {
+		return err
+	}
+	if ok {
+		if m.Kind == model.KindEntity {
+			return a.errf(`"gui_light" is for block and item models`)
+		}
+		if light != "side" && light != "front" {
+			return a.errf(`"gui_light" must be "side" (the default, lit like a block) or "front" (lit from the front, like a flat item), got %q`, light)
+		}
+		m.SetFrontGUILight(light == "front")
+	}
 	name, ok, err := a.partName("name")
 	if err != nil {
 		return err

@@ -69,6 +69,38 @@ export interface TextureMeta {
   palette: PaletteColor[];
 }
 
+/** The display contexts of block and item models (the keys of Minecraft's "display"), in the editor's order. */
+export type DisplaySlot =
+  | 'thirdperson_righthand'
+  | 'thirdperson_lefthand'
+  | 'firstperson_righthand'
+  | 'firstperson_lefthand'
+  | 'head'
+  | 'gui'
+  | 'ground'
+  | 'fixed'
+  | 'on_shelf';
+export const DISPLAY_SLOTS: DisplaySlot[] = [
+  'thirdperson_righthand',
+  'thirdperson_lefthand',
+  'firstperson_righthand',
+  'firstperson_lefthand',
+  'head',
+  'gui',
+  'ground',
+  'fixed',
+  'on_shelf',
+];
+
+/** How the game shows the model in one display slot (lib/display.ts). */
+export interface DisplayTransform {
+  /** Degrees; around X, then Y, then Z of the turned frame (R = Rx·Ry·Rz). */
+  rotation: Vec3;
+  /** Pixels. */
+  translation: Vec3;
+  scale: Vec3;
+}
+
 /** The model structure (no pixels). Mirrors Go model.Doc. */
 export interface Doc {
   id: string;
@@ -82,6 +114,12 @@ export interface Doc {
   groups: Record<string, Group>;
   cubes: Record<string, Cube>;
   textures: TextureMeta[];
+  /** Block and item models: the display slots the model sets (missing = none). */
+  display?: Partial<Record<DisplaySlot, DisplayTransform>>;
+  /** Block and item models: the parent model (missing = unset; the export writes minecraft:block/block). */
+  parent_model?: string;
+  /** Block and item models: "front" = lit from the front in the GUI (missing = the side light). */
+  gui_light?: 'front';
 }
 
 export type LockHolder = 'free' | 'claude' | 'human';
@@ -212,6 +250,16 @@ export interface SelectionMessage {
   ids: string[];
 }
 
+/** Claude rendered the model (the render tool; nothing changed). "Follow Claude" turns the 3D view the same way. */
+export interface RenderMessage {
+  t: 'render';
+  /** The view name ("iso", "front", ..., "sheet"), "" for explicit angles. */
+  view: string;
+  /** Camera angles in degrees, as the render tool counts them (yaw 0 = front, 90 = right side; pitch 90 = from above); the sheet gives its first view's (iso). */
+  yaw: number;
+  pitch: number;
+}
+
 export interface AckMessage {
   t: 'ack';
   id: number;
@@ -245,6 +293,7 @@ export type ServerMessage =
   | LockMessage
   | SavedMessage
   | SelectionMessage
+  | RenderMessage
   | AckMessage
   | ModelsMessage
   | ErrorMessage
@@ -252,9 +301,10 @@ export type ServerMessage =
 
 // ---- Editor UI state ------------------------------------------------------
 
-export type Mode = 'edit' | 'paint';
+/** The editor's tabs: shape, texture, and display settings (block and item models only). */
+export type Mode = 'edit' | 'paint' | 'display';
 export type EditTool = 'move' | 'resize' | 'rotate' | 'pivot';
-export type PaintTool = 'pen' | 'eraser' | 'fill' | 'picker' | 'line' | 'rect';
+export type PaintTool = 'pen' | 'eraser' | 'fill' | 'gradient' | 'picker' | 'line' | 'rect';
 export type DisplayMode = 'textured' | 'solid' | 'wireframe';
 
 /** Camera presets (Blockbench numpad keys 1/2/4/6/7/8/9). */
@@ -263,4 +313,27 @@ export type CameraPreset = 'initial' | 'bottom' | 'south' | 'north' | 'east' | '
 export type ViewCommand =
   | { type: 'preset'; preset: CameraPreset }
   | { type: 'toggle_projection' }
-  | { type: 'focus_selection' };
+  | { type: 'focus_selection' }
+  /** Show what Claude did last: its latest change or render ("Follow Claude" was switched on or resumed). */
+  | { type: 'follow' };
+
+/** Texture pixels Claude changed (one `tex` message). */
+export interface PaintedRect {
+  texture: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * What Claude did, passed from the editor to the 3D view, which moves the
+ * camera to it ("Follow Claude", viewport/follow.ts). A change comes as an
+ * update first; the pixels it painted follow as `paint` with the same
+ * revision. `render`: Claude looked at the model from these angles (the
+ * render tool; degrees, see RenderMessage).
+ */
+export type ClaudeChange =
+  | { kind: 'update'; rev: number; touched: string[]; before: Doc | null; after: Doc }
+  | { kind: 'paint'; rev: number; rect: PaintedRect }
+  | { kind: 'render'; view: string; yaw: number; pitch: number };

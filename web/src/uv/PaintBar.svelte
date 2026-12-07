@@ -18,6 +18,7 @@
     { tool: 'line', icon: 'line', title: 'tool.line' },
     { tool: 'rect', icon: 'rect', title: 'tool.rect' },
     { tool: 'fill', icon: 'fill', title: 'tool.fill' },
+    { tool: 'gradient', icon: 'gradient', title: 'tool.gradient' },
     { tool: 'picker', icon: 'picker', title: 'tool.picker' },
   ];
 

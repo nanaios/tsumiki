@@ -13,10 +13,10 @@
 //	resize      width, height, mode ("canvas" | "scale"), texture_size
 //	palette     set {name: color}, remove [names]
 //	pixels      points [[x,y,color],...]  or  x, y, rows, key
-//	rect        x, y, w, h, color, fill
+//	rect        x, y, w, h, color, angle, fill
 //	line        x1, y1, x2, y2, color
 //	flood_fill  x, y, color, tolerance, contiguous
-//	paint_face  cube, faces, color, shading, noise, border, seed
+//	paint_face  cube, faces, color, angle, shading, noise, border, seed
 //	read_region x, y, w, h
 //
 // Every op except create also takes "texture": a short ID or a "$alias"
@@ -31,6 +31,13 @@
 // texture drawn on. Writes replace pixels (no alpha blending); fully
 // transparent colors are stored as (0,0,0,0). flood_fill treats all fully
 // transparent pixels as the same color.
+//
+// rect and paint_face also take a list of 2..16 colors in "color" (a
+// gradient, see gradient.go) and its direction "angle" in degrees (CSS
+// convention: 0 = up, 90 = right, 180 = down, the default). rect counts it
+// in the image, over the whole rectangle also where it is clipped;
+// paint_face in each face's own frame (described below), before shading,
+// noise and border.
 //
 // paint_face paints the face's UV rectangle: normalized, scaled by image
 // size / texture space and rounded outward to whole pixels. Shading:
@@ -135,13 +142,13 @@ func specFor(op string) (opSpec, bool) {
 	case "pixels":
 		return opSpec{fields: []string{"texture", "points", "x", "y", "rows", "key"}, run: (*state).opPixels}, true
 	case "rect":
-		return opSpec{fields: []string{"texture", "x", "y", "w", "h", "color", "fill"}, run: (*state).opRect}, true
+		return opSpec{fields: []string{"texture", "x", "y", "w", "h", "color", "angle", "fill"}, run: (*state).opRect}, true
 	case "line":
 		return opSpec{fields: []string{"texture", "x1", "y1", "x2", "y2", "color"}, run: (*state).opLine}, true
 	case "flood_fill":
 		return opSpec{fields: []string{"texture", "x", "y", "color", "tolerance", "contiguous"}, run: (*state).opFloodFill}, true
 	case "paint_face":
-		return opSpec{fields: []string{"texture", "cube", "faces", "color", "shading", "noise", "border", "seed"}, run: (*state).opPaintFace}, true
+		return opSpec{fields: []string{"texture", "cube", "faces", "color", "angle", "shading", "noise", "border", "seed"}, run: (*state).opPaintFace}, true
 	case "read_region":
 		return opSpec{fields: []string{"texture", "x", "y", "w", "h"}, readOnly: true, run: (*state).opReadRegion}, true
 	}
@@ -375,6 +382,9 @@ func (s *state) needImage(a *args, t *model.Texture) error {
 
 // colorOf decodes the required color field name for drawing on t.
 func (s *state) colorOf(a *args, name string, t *model.Texture) (color.NRGBA, error) {
+	if a.has(name) && a.trimmed(name)[0] == '[' {
+		return color.NRGBA{}, a.errf("%q must be one color string; lists of colors (gradients) work with rect and paint_face", name)
+	}
 	v, err := a.reqStr(name)
 	if err != nil {
 		return color.NRGBA{}, err

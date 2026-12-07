@@ -6,8 +6,10 @@ import {
   constrainSquare,
   floodRegion,
   forEachRectPixel,
+  gradientT,
   linePoints,
   MAX_BRUSH,
+  mixRGBA,
   paintBegin,
   paintCancel,
   paintEnd,
@@ -557,7 +559,7 @@ describe('Stroke', () => {
     const gr = makeGrid(6, 6);
     for (let i = 0; i < 36; i++) gr.pixels.set([i, 2 * i, 3 * i, 255], i * 4);
     const before = gr.pixels.slice();
-    for (const tool of ['pen', 'eraser', 'fill', 'line', 'rect'] as const) {
+    for (const tool of ['pen', 'eraser', 'fill', 'gradient', 'line', 'rect'] as const) {
       const s = new Stroke(gr, { tool, color: '#abcdef', brushSize: 2, fillShapes: true }, 2, 2);
       s.move(5, 0);
       s.move(0, 5);
@@ -569,12 +571,76 @@ describe('Stroke', () => {
 
   it('rejects invalid colors', () => {
     expect(() => new Stroke(makeGrid(1, 1), { tool: 'pen', color: 'red' }, 0, 0)).toThrow();
+    expect(() => new Stroke(makeGrid(1, 1), { tool: 'gradient', color: '#f00', color2: 'blue' }, 0, 0)).toThrow();
+  });
+
+  it('gradient: paints the region of the start color from the start to the end color', () => {
+    const gr = makeGrid(6, 4, BLUE);
+    for (let y = 0; y < 4; y++) setPx(gr, 4, y, GREEN); // a wall: the region is x 0..3
+    const s = new Stroke(gr, { tool: 'gradient', color: '#000000', color2: '#ffffff' }, 0, 1);
+    expect(pixelsWith(gr, BLUE)).toHaveLength(20); // nothing drawn before a move
+    expect(s.op()).toBeNull();
+    expect(s.move(3, 1)).toBe(true);
+    for (let y = 0; y < 4; y++) {
+      expect(getPx(gr, 0, y)).toEqual([0, 0, 0, 255]);
+      expect(getPx(gr, 1, y)).toEqual([85, 85, 85, 255]);
+      expect(getPx(gr, 2, y)).toEqual([170, 170, 170, 255]);
+      expect(getPx(gr, 3, y)).toEqual([255, 255, 255, 255]);
+      expect(getPx(gr, 4, y)).toEqual(GREEN);
+      expect(getPx(gr, 5, y)).toEqual(BLUE);
+    }
+    const op = s.op();
+    if (!op || op.op !== 'pixels') throw new Error('want a pixels op');
+    expect(op.points).toHaveLength(16);
+    expect(op.points[1]).toEqual([1, 0, '#555555']);
+  });
+
+  it('gradient: keeps the colors before the start and past the end; no move changes nothing', () => {
+    const gr = makeGrid(8, 1);
+    const s = new Stroke(gr, { tool: 'gradient', color: '#ff0000', color2: '#0000ff' }, 2, 0);
+    s.move(5, 0);
+    expect(getPx(gr, 0, 0)).toEqual(RED);
+    expect(getPx(gr, 2, 0)).toEqual(RED);
+    expect(getPx(gr, 5, 0)).toEqual(BLUE);
+    expect(getPx(gr, 7, 0)).toEqual(BLUE);
+    // Back on the start pixel: the pixels from before.
+    expect(s.move(2, 0)).toBe(true);
+    expect(pixelsWith(gr, CLEAR)).toHaveLength(8);
+    expect(s.op()).toBeNull();
+  });
+
+  it('gradient: Shift snaps the direction to 45° steps', () => {
+    const gr = makeGrid(4, 4);
+    const s = new Stroke(gr, { tool: 'gradient', color: '#000000', color2: '#ffffff', shift: true }, 0, 0);
+    s.move(3, 1); // snapped to (3, 0): a horizontal gradient
+    expect(getPx(gr, 0, 3)).toEqual([0, 0, 0, 255]);
+    expect(getPx(gr, 3, 3)).toEqual([255, 255, 255, 255]);
+    expect(s.setShift(false)).toBe(true);
+    expect(getPx(gr, 0, 3)).not.toEqual([0, 0, 0, 255]);
+  });
+});
+
+describe('mixRGBA / gradientT (the server gradient mixing)', () => {
+  it('mixes each channel linearly, weighted by alpha, with exact ends', () => {
+    expect(mixRGBA([0, 0, 0, 255], [255, 255, 255, 255], 0.5)).toEqual([128, 128, 128, 255]);
+    expect(mixRGBA(RED, CLEAR, 0.5)).toEqual([255, 0, 0, 128]);
+    expect(mixRGBA([255, 0, 0, 64], BLUE, 0.5)).toEqual([51, 0, 204, 160]);
+    expect(mixRGBA(RED, BLUE, 0)).toEqual(RED);
+    expect(mixRGBA(RED, BLUE, 1)).toEqual(BLUE);
+    expect(mixRGBA(CLEAR, CLEAR, 0.5)).toEqual(CLEAR);
+  });
+
+  it('projects pixels on the drag and clamps to 0..1', () => {
+    expect(gradientT(0, 0, 4, 0, 2, 3)).toBe(0.5);
+    expect(gradientT(0, 0, 4, 0, -1, 0)).toBe(0);
+    expect(gradientT(0, 0, 4, 0, 9, 0)).toBe(1);
+    expect(gradientT(1, 1, 1, 1, 5, 5)).toBe(0);
   });
 });
 
 describe('strokeLabel', () => {
   it('names the texture', () => {
-    for (const tool of ['pen', 'eraser', 'fill', 'line', 'rect'] as const) {
+    for (const tool of ['pen', 'eraser', 'fill', 'gradient', 'line', 'rect'] as const) {
       const l = strokeLabel(tool, 't7');
       expect(l).toContain('t7');
       expect(l.length).toBeGreaterThan(3);
@@ -706,6 +772,36 @@ describe('paintBegin / paintMove / paintEnd', () => {
     expect(send.mock.calls[2][1]).toEqual([{ op: 'rect', x: 1, y: 1, w: 3, h: 3, color: '#0000ff', fill: true }]);
     expect(px(3, 3)).toEqual(BLUE);
     expect(send.mock.calls[2][2]).toBe(strokeLabel('rect', 't1'));
+  });
+
+  it('gradient: drags from the primary to the secondary color and sends the changed pixels', () => {
+    editor.paintTool = 'gradient';
+    paintBegin({ tex: 't1', x: 0, y: 0 }, LEFT);
+    paintMove({ tex: 't1', x: 7, y: 0 });
+    paintEnd();
+    expect(px(0, 5)).toEqual(RED);
+    expect(px(7, 5)).toEqual(GREEN);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [tex, ops, label] = send.mock.calls[0];
+    expect(tex).toBe('t1');
+    expect(ops).toHaveLength(1);
+    expect(ops[0].op).toBe('pixels');
+    expect(ops[0].points).toHaveLength(64);
+    expect(label).toBe(strokeLabel('gradient', 't1'));
+  });
+
+  it('gradient: the right button reverses the colors; a click or a start outside sends nothing', () => {
+    editor.paintTool = 'gradient';
+    paintBegin({ tex: 't1', x: 0, y: 0 }, RIGHT);
+    paintMove({ tex: 't1', x: 0, y: 7 });
+    paintEnd();
+    expect(px(3, 0)).toEqual(GREEN);
+    expect(px(3, 7)).toEqual(RED);
+    paintBegin({ tex: 't1', x: 2, y: 2 }, LEFT);
+    paintEnd();
+    expect(send).toHaveBeenCalledTimes(1);
+    paintBegin({ tex: 't1', x: -1, y: 2 }, LEFT);
+    expect(painting()).toBe(false);
   });
 
   it('does nothing while Claude holds the lock', () => {

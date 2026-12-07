@@ -15,15 +15,17 @@ type helpTopic struct {
 // helpTopics lists the topics in index order.
 var helpTopics = []helpTopic{
 	{"workflow", "how to build a model step by step (read this first)", helpWorkflow},
+	{"quality", "what makes shapes and textures look good, and how to check them (read before you build)", helpQuality},
 	{"coords", "units, axes, front = north, pivots and rotations", helpCoords},
 	{"kinds", "entity, block and item models and their rules", helpKinds},
 	{"model", "the model tool: list, new, select, info, save, export, lock actions", helpModel},
 	{"query", "the query tool: outline, element, selection, textures, uv_layout", helpQuery},
 	{"edit", "the edit tool: batches, aliases, labels, result lines", helpEdit},
 	{"edit.ops", "every edit operation with its fields and an example", helpEditOps},
+	{"display", "block and item display settings: how the model looks in hands, the GUI, on the ground, in frames", helpDisplay},
 	{"texture", "the texture tool: batches, which texture, colors, results", helpTexture},
 	{"texture.ops", "every texture operation with its fields and an example", helpTextureOps},
-	{"render", "the render tool: views, show modes, highlight", helpRender},
+	{"render", "the render tool: views (sheet = four at once), sizes, show modes, highlight", helpRender},
 	{"uv", "Box UV layout and per-face UVs", helpUV},
 	{"lock", "who may edit when; lock requests and takeovers", helpLock},
 	{"errors", "error codes and what to do next", helpErrors},
@@ -63,26 +65,63 @@ func HelpTopics() []string {
 }
 
 const helpWorkflow = `
-Workflow
+Workflow: build in steps and look at the model after each step
 1. model action=list. Then model action=select model=<id>, or create one:
    model action=new model="entity/wolf" (kinds: entity, block, item; the name uses lowercase letters, digits, _ - .).
 2. query (outline) shows the parts. Short IDs: g = group, c = cube, t = texture. IDs never change or get reused.
-3. Build with edit: several ops in one call (atomic, one undo step for the human) and a short label such as
-   "Add the head". A new part can be named with "as":"$head" and used by later ops of the same call.
-   The result lists every change and the new IDs. Read help kinds for the rules of the model kind.
-4. render (iso by default; front, back, left, right, top, bottom) to check the shape; show=model is clearest
-   for shapes. Fix with set (fields or move) and render again.
-5. Textures: texture op create (the size defaults to the texture space), then paint_face per cube with a base
-   color, shading and a little noise, and details with pixels, rect, line or flood_fill. Check with
-   render show=texture and show=uv; read_region reads pixels back.
+3. Block out the big shapes with edit: several ops in one call (atomic, one undo step for the human) and a
+   short label such as "Add the head". A new part can be named with "as":"$head" and used by later ops of the
+   same call. The result lists every change and the new IDs. Read help kinds for the rules of the model kind.
+4. Look: render view=sheet show=model (four views in one image). Fix the proportions with set (fields or move),
+   then add the parts that give the silhouette its character: rims and trims, legs and supports, overhangs,
+   small separate parts (a flame above a candle, a crystal tip, ears). Render again.
+5. Textures: texture op create (the size defaults to the texture space). Paint the base color of each
+   material with paint_face, then the details with pixels, rect, line and flood_fill. Look with render
+   view=sheet and show=uv, fix what reads badly and look again; read_region reads pixels back.
 6. model action=save writes the .bbmodel, the PNGs and the side file. Block and item models:
    model action=export writes the Minecraft JSON files.
+help quality says what makes shapes and textures look good. Batch the ops of one step into one call, but do
+not build the whole model in one pass: look after every step and fix what you see. Query only what you need
+(ids, depth, fields).
 Working with the human: they watch in the browser editor (model info shows the URL) and may edit too.
 One lock per model: your edit takes it while it is free and keeps it 60 s after your last call; give it back
 with model action=lock_release when you finish. If the human holds it you get LOCKED_BY_HUMAN: ask them, or
 send model action=lock_request. query, render, model info, save and export never need the lock.
-query selection shows what the human has selected ("this part").
-Keep calls few: batch ops, query only what you need (ids, depth, fields), and use render to check shapes.`
+query selection shows what the human has selected ("this part").`
+
+const helpQuality = `
+Quality: what makes a model look good
+Shape
+- Start from the big masses, then add detail where the eye goes: rims and trims along edges, legs, supports
+  and brackets, overhangs, and small separate parts (a flame above a candle, the tip of a crystal, ears, a
+  tuft on a tail). A clear silhouette matters more than surface detail.
+- Keep the proportions of the real thing, and use steps and gaps: a part that sticks out by 1 unit catches
+  light and casts shade.
+- Block and item models: a cube may turn on one axis by 22.5 or 45 degrees for accents (crystals, blades).
+  Give glowing parts (flames, crystals, lamps) their own cubes with shade false and light_emission 1..15
+  (help edit.ops); render draws cubes with shade false without shading.
+Texture
+- Keep one pixel density for the whole model; Minecraft uses 1 texture pixel per model unit (a face 16 units
+  wide gets 16 pixels). When parts need their own pixels and the texture space is full, enlarge it with the
+  texture op resize (canvas mode keeps the pixels and enlarges the texture space too) instead of shrinking
+  the faces' UVs.
+- Pick a small palette: for each material a ramp of 3 or 4 shades (shadow, base, light, highlight) and a dark
+  outline color; name them with the palette op. Light comes from above: tops and upper edges lighter, lower
+  edges and undersides darker (paint_face shading gradient or bevel helps).
+- Flat base colors with crisp details read better than random noise: bricks and mortar lines, planks and
+  nails, cracks, rune glyphs, rivets, highlights on edges, a few dark pixels in corners. Keep paint_face noise
+  low (0.1 to 0.2) and use it only on large rough surfaces.
+- Smooth gradients (a list of colors in paint_face or rect) suit things that glow or flow: flames, crystals,
+  lamps, liquids in a bottle, sky, magic, and the sheen of polished metal. Keep stone, wood and cloth to flat
+  ramps with patterns; paint a gradient first and draw details over it (writes replace pixels).
+- Contrast: what should catch the eye (glowing runes, gems, eyes, a lamp's light) needs much brighter or
+  more saturated colors than its surroundings.
+- Faces that should look different need their own UV rectangles: per-face UV models set faces uv (help uv).
+Check
+- After every step: render view=sheet (show=model for shapes, texture for paint). For a detail, render one
+  view at size 768 or highlight the parts. render show=uv shows the texture sheet with every face's rectangle.
+- Compare with what was asked and with how the real thing looks; fix the most visible problem first, then look
+  again. Stop when nothing obvious is left to improve.`
 
 const helpCoords = `
 Coordinates
@@ -115,8 +154,13 @@ block, item: Minecraft JSON models
 - A cube may rotate on one axis only, by -45, -22.5, 0, 22.5 or 45 degrees, around its origin.
 - Groups are folders only and cannot rotate. inflate, mirror and uv_offset are not allowed.
 - Every cube must stay within -16..32 on all axes (the block itself is 0..16).
+- Cubes have two flags of Minecraft's JSON elements: shade (default true; false = the game draws the cube
+  without directional shading, for glowing parts) and light_emission (0..15, default 0: the light level the
+  cube's faces are drawn with; recent Minecraft versions read it, older ones ignore it).
 - New cubes get Minecraft's default UVs for their position and the first texture. The default texture space
   is 16x16.
+- Display settings say how the game shows the model as an item (in hands, the GUI, on the ground, in item
+  frames, on heads and shelves): help display.
 These rules are checked after every edit batch (INVALID_OP names the part).`
 
 const helpModel = `
@@ -142,11 +186,14 @@ query tool (what = outline by default; model defaults to the selected one)
     g1 head  pivot(0,24,0)
       c1 skull  8x8x8  at(-4,24,-4)  uv(0,0)
   Groups show their pivot, rot(x,y,z) when rotated and hidden. Cubes show size, at = from, uv = uv_offset
-  (Box UV only), then rot(..) and pivot(..) when rotated, inflate(n), mirror, hidden. The last line lists the
-  textures. ids limits the outline to those subtrees; depth limits the levels below them (0 = just them).
+  (Box UV only), then rot(..) and pivot(..) when rotated, inflate(n), mirror, shade(false),
+  light_emission(n), hidden. Then a line lists the textures and, for block and item models, one the display
+  slots set (help display). ids limits the outline to those subtrees; depth limits the levels below them
+  (0 = just them).
 - element ids=[...] [fields=[...]]: one JSON object per line. Cubes: id name parent from size origin rotation
-  inflate mirror uv_offset visible faces (and to = from + size when listed in fields). Groups: id name
-  parent origin rotation visible children. Textures (t1...): id name path width height palette.
+  inflate mirror uv_offset visible shade light_emission (block and item models) faces (and to = from + size
+  when listed in fields). Groups: id name parent origin rotation visible children. Textures (t1...): id name
+  path width height palette.
   fields limits the output (id is always included); faces is large, ask for it only when needed.
 - selection: the parts the human has selected in the editor, with their outline lines.
 - textures: each texture's ID, name, image size, path and palette, and the texture space.
@@ -165,10 +212,12 @@ edit tool: ops (array of operation objects, required), label, model
 - label: a short description in the UI language of the user, shown in the editor ("Add the legs"). Without one
   the label is made from the op names.
 - The result is "[model] ok (rev N): K ops" and one line per changed part:
-    + c13 ear_l 2x3x1 at(-3,32,-1) in g1 uv(0,14)   added (rot(..) when rotated; uv only in Box UV)
+    + c13 ear_l 2x3x1 at(-3,32,-1) in g1 uv(0,14)   added (rot(..) when rotated; uv only in Box UV;
+                                                     shade(false) and light_emission(n) when set)
     ~ c1 skull size(8,8,7) from(-4,24,-4)            changed: the changed fields with their new values
     ~ c3 torso parent g1                             moved to another group
     - c5 tail   - g2 head (+3 children)   - t2 eyes   deleted
+    ~ model gui_light(front)   ~ display gui rotation(30,225,0) translation(0,0,0) scale(0.625,0.625,0.625)
     ! ...                                            a warning
   A batch that changes nothing answers "no changes". The rules of the model kind are checked after the
   whole batch (help kinds).
@@ -181,11 +230,14 @@ add_group name [parent] [origin] [rotation] [visible] [index] [as]
   parent: a group ID or "" for the top level (default ""). origin default: the parent's origin, else [0,0,0].
   index: position among the siblings (default: last).
   {"op":"add_group","name":"head","parent":"g1","origin":[0,24,0],"as":"$head"}
-add_cube from size [name] [parent] [origin] [rotation] [inflate] [mirror] [uv_offset] [faces] [visible] [index] [as]
+add_cube from size [name] [parent] [origin] [rotation] [inflate] [mirror] [uv_offset] [faces] [shade]
+  [light_emission] [visible] [index] [as]
   name default "cube". origin default: entity = the parent group's origin (else [0,0,0]); block/item = the
   cube's center. Box UV: uv_offset default = a free spot of the texture space (a warning if there is none).
   Per-face: faces default = Minecraft's default UVs and the first texture.
+  shade (default true) and light_emission (0..15, default 0): block and item models only (help kinds).
   {"op":"add_cube","name":"skull","parent":"$head","from":[-4,24,-4],"size":[8,8,8]}
+  {"op":"add_cube","name":"flame","from":[7.5,16,7.5],"size":[1,2,1],"shade":false,"light_emission":12}
 delete ids
   Groups go with everything inside them. Texture IDs delete textures (faces that used them lose their texture).
   {"op":"delete","ids":["c5","g2"]}
@@ -194,13 +246,16 @@ duplicate ids [offset] [parent] [as]
   offset [dx,dy,dz] moves the copies. as: one "$name" for one id, or an array aligned with ids.
   Box UV offsets are kept (the copies share the pixels).
   {"op":"duplicate","ids":["c3"],"offset":[0,0,4],"as":"$c3b"}
-set id|ids [name] [from] [size] [origin] [rotation] [inflate] [mirror] [uv_offset] [visible] [faces] [move]
+set id|ids [name] [from] [size] [origin] [rotation] [inflate] [mirror] [uv_offset] [visible] [faces] [shade]
+  [light_emission] [move]
   Changes the given fields. move [dx,dy,dz] shifts cubes (from and origin) and groups (origin and everything
   inside). Groups accept name, origin, rotation, visible and move. faces (block/item): per face a partial
   object {"uv":[x1,y1,x2,y2],"texture":"t1","rotation":90,"cullface":"north","tintindex":0,"enabled":true};
   the key "all" applies to all six faces. Box UV models use uv_offset/mirror instead of faces.uv.
+  shade and light_emission: block and item cubes only.
   {"op":"set","id":"c1","size":[8,8,7]}  {"op":"set","ids":["g2"],"move":[0,2,0]}
   {"op":"set","id":"c2","faces":{"all":{"texture":"t2"},"up":{"uv":[0,0,8,8],"rotation":90}}}
+  {"op":"set","ids":["c4","c5"],"shade":false,"light_emission":10}
 reparent ids parent [index]
   Moves parts into another group ("" = top level). Coordinates stay (they are absolute). Cycles are rejected.
   {"op":"reparent","ids":["c4","c5"],"parent":"g2"}
@@ -216,10 +271,40 @@ auto_uv [ids]
   When they do not fit, it fails and names the texture size needed (then set_model texture_size and
   texture resize). Per-face: resets the faces' UVs to Minecraft's defaults.
   {"op":"auto_uv","ids":["c7","c8"]}
-set_model [name] [texture_size]
+set_model [name] [texture_size] [gui_light]
   name: the display name (the ID stays). texture_size [w,h] (1..4096): the UV space; existing UVs are not
-  scaled (a warning lists rectangles left outside).
-  {"op":"set_model","texture_size":[128,64]}`
+  scaled (a warning lists rectangles left outside). gui_light (block and item models): "side" (default, lit
+  like a block in the GUI) or "front" (lit from the front, like a flat item).
+  {"op":"set_model","texture_size":[128,64]}
+set_display slot [rotation] [translation] [scale] [reset]
+  Block and item models: the display transform of one slot (help display). A slot not set yet starts from
+  rotation 0, translation 0, scale 1, so give all three; a component may be null to keep it. "reset": true
+  removes the slot (the parent model's value applies again).
+  {"op":"set_display","slot":"gui","rotation":[30,225,0],"translation":[0,0,0],"scale":[0.625,0.625,0.625]}
+  {"op":"set_display","slot":"head","reset":true}`
+
+const helpDisplay = `
+Display settings (block and item models): how the game shows the model as an item
+- Slots: thirdperson_righthand, thirdperson_lefthand, firstperson_righthand, firstperson_lefthand, head, gui,
+  ground, fixed (item frames), on_shelf (shelves, Minecraft 1.21.9 and later).
+- Each slot has rotation [x,y,z] (degrees), translation [x,y,z] (pixels, -80..80) and scale [x,y,z] (-4..4).
+  The game centers the model on (8,8,8), scales it, turns it around X, then Y, then Z, and moves it. The GUI
+  looks at the south side (+Z) of the turned model; first person sees it at the lower right of the screen.
+- Left-hand slots are applied mirrored (translation x and the rotations around Y and Z change sign), so the
+  right hand's values make the mirror image. An unset left-hand slot takes the right-hand slot of the same
+  model; when that is unset too, both come from the parent.
+- Unset slots come from the parent model. The export's default parent is minecraft:block/block: gui rotation
+  [30,225,0] scale 0.625; ground translation [0,3,0] scale 0.25; fixed scale 0.5; thirdperson_righthand
+  rotation [75,45,0] translation [0,2.5,0] scale 0.375; firstperson_righthand rotation [0,45,0] scale 0.4;
+  firstperson_lefthand rotation [0,225,0] scale 0.4; head and on_shelf unchanged.
+- Minecraft's flat items for comparison (drawn in the XY plane, facing south): item/generated: ground
+  translation [0,2,0] scale 0.5; head rotation [0,180,0] translation [0,13,7]; thirdperson_righthand
+  translation [0,3,1] scale 0.55; firstperson_righthand rotation [0,-90,25] translation [1.13,3.2,1.13] scale
+  0.68; fixed rotation [0,180,0]; gui unchanged. Tools (item/handheld): thirdperson_righthand rotation
+  [0,-90,55] translation [0,4,0.5] scale 0.85; firstperson_righthand as item/generated.
+- Set a slot with set_display; set_model gui_light "front" for items that should be lit flat in the GUI.
+  query outline shows the slots set (its "display:" line). The human edits and previews every slot in the
+  editor's display tab (見え方).`
 
 const helpTexture = `
 texture tool: ops (array, required), texture, label, model
@@ -230,6 +315,10 @@ texture tool: ops (array, required), texture, label, model
 - Coordinates are integer image pixels, (0,0) = top-left. Drawing is clipped to the image (with a warning).
 - Colors: "#rrggbb", "#rrggbbaa", "#rgb", "transparent", or a palette name of that texture. A write replaces
   the pixel (no blending).
+- Gradients: rect and paint_face also take a list of 2 to 16 colors in "color", spread evenly and blended
+  smoothly, with "angle" in degrees as in CSS (0 = toward the top, 90 = toward the right, 180 = toward the
+  bottom, the default: the first color at the top). The first and last pixels get the first and last color
+  exactly. Repeat a color to keep it flat over a stretch; "transparent" fades out without darkening.
 - Image size vs texture space: UVs are in the model's texture space, the image may be larger (a 32x32 image on
   a 16x16 space has 2x2 pixels per UV unit; query textures shows both). paint_face converts for you.
 - The result: "[model] ok (rev N): K ops", one line per texture drawn on ("t1: 3 ops, 212 px changed in
@@ -256,21 +345,30 @@ pixels points | x y rows key
   points: [[x,y,color], ...]. Or a grid: x, y = top-left, rows = one string per row, key maps each character
   to a color, and "." leaves the pixel unchanged (the read_region format).
   {"op":"pixels","x":2,"y":3,"rows":["aab","a.b"],"key":{"a":"#ffffff","b":"fur"}}
-rect x y w h color [fill]
+rect x y w h color [angle] [fill]
   fill default true; false draws a 1 px outline.  {"op":"rect","x":0,"y":0,"w":16,"h":4,"color":"#3a2a1a"}
+  color may be a list of 2 to 16 colors (a gradient over the whole rectangle, also where it is clipped; an
+  outline gets the colors of its pixels); angle is counted in the image (0 = up).
+  {"op":"rect","x":0,"y":8,"w":16,"h":8,"color":["#6bbf3a","#6bbf3a","#7a5232"]}
 line x1 y1 x2 y2 color
   A 1 px Bresenham line, both ends included.
 flood_fill x y color [tolerance] [contiguous]
   Fills the 4-connected area of pixels like (x,y): tolerance 0..255 is the largest allowed channel
   difference (default 0); contiguous false fills every such pixel of the image.
-paint_face cube color [faces] [shading] [noise] [border] [seed]
+paint_face cube color [angle] [faces] [shading] [noise] [border] [seed]
   Paints the UV rectangles of a cube's faces (faces: "all" default, one direction, or an array).
+  color may be a list of 2 to 16 colors: a gradient on each face, with angle counted as the face is seen
+  from outside with the world's up at the top (up/down faces: their north/south edge at the top), so 180
+  (default) puts the first color at the top on every side. Shading and noise apply on top, the border last.
+  shading changes the brightness of one color; a list of colors changes the color itself.
   shading: "flat" (default); "gradient" (12% lighter at the top row to 12% darker at the bottom row, top = the
   face's highest edge in the world); "bevel" (1 px lighter top/left and darker bottom/right edges); "face"
   (by direction: up +10%, down -25%, east/west -10%, north/south -5%). noise 0..1: a deterministic
-  per-pixel brightness jitter of up to noise*20%. border: a color or {"color":c,"width":n}, drawn inside the
-  rectangle. seed changes the noise pattern (default: from the cube and face).
-  {"op":"paint_face","cube":"c1","color":"#8b5a2b","shading":"gradient","noise":0.3,"border":"#5c3a1a"}
+  per-pixel brightness jitter of up to noise*20%; keep it low (0.1 to 0.2) and for large rough surfaces
+  (help quality). border: a color or {"color":c,"width":n}, drawn inside the rectangle. seed changes the
+  noise pattern (default: from the cube and face).
+  {"op":"paint_face","cube":"c1","color":"#8b5a2b","shading":"gradient","noise":0.15,"border":"#5c3a1a"}
+  {"op":"paint_face","cube":"c3","faces":["north","east","south","west"],"color":["#8fe9ff","#5a3cc0"]}
 read_region x y w h  (w*h <= 4096; read-only)
   A grid of the pixels: "." = transparent, other colors get a-z A-Z 0-9 in order of appearance (two-character
   tokens separated by spaces beyond 62 colors), with a key line (palette names in parentheses):
@@ -284,15 +382,18 @@ render tool: view or yaw+pitch, size, show, highlight, texture, model
 - view: iso (default; from the front-right, above), front (from -Z: the side the model faces), back (+Z),
   left (-X), right (+X), top (north at the top of the image), bottom (south at the top). In the six axis
   views the face toward the camera looks exactly like its UV rectangle.
+  sheet: four labeled views in one image, to check a step with one call: iso, iso back (from the back-left,
+  above), front, and top (block and item models) or right (entity models).
 - yaw and pitch (degrees) instead of view: the camera direction is (sin(yaw)cos(pitch), sin(pitch),
   -cos(yaw)cos(pitch)): yaw 0 = front, 90 = right side; pitch -90..90.
-- size: 16..256 pixels (default 256). The orthographic camera is fitted to the visible cubes, so all views of
-  a model have the same scale.
+- size: 16..768 pixels (default 512; the sheet 64..768, default 768). The orthographic camera is fitted to
+  the visible cubes, so all views of a model have the same scale.
 - show: texture (default when the model has a texture; faces without one are gray), model (flat colors per
   top-level part with outlines; best for checking shapes), uv (the texture sheet with every cube's UV
-  rectangles outlined and labeled; texture picks the texture).
+  rectangles outlined and labeled; texture picks the texture; the view does not apply).
 - highlight: part IDs drawn tinted orange and outlined, also where other parts hide them.
-Hidden parts are not drawn. The result is the PNG and "[model] rendered <view> <size>px (<show>)".`
+Cubes with shade false are drawn without shading. Hidden parts are not drawn. The result is the PNG and
+"[model] rendered <view> <size>px (<show>)".`
 
 const helpUV = `
 UV mapping
@@ -382,4 +483,6 @@ The editor (what the human sees)
   change light up orange for a few seconds. A band at the top shows who holds the lock and your label.
 - The human can select parts (query selection shows them), move, resize and rotate them, paint, undo and redo
   (your changes too, one step per call), take the lock from you, or give it back ("Give to Claude").
+- Block and item models have a display tab (見え方) where the human sets and previews the display slots
+  (help display); your set_display changes show there too.
 - When the user says "this part" or "the selected cube", use query selection.`

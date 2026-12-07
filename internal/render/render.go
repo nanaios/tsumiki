@@ -1,11 +1,13 @@
-// Package render draws a model into a small PNG with a software rasterizer,
-// for the MCP render tool.
+// Package render draws a model into a PNG with a software rasterizer, for
+// the MCP render tool.
 //
 // Shows "model" and "texture" draw the visible cubes in 3D: an orthographic
 // camera fitted to the bounding sphere of the visible cubes (so every view
 // of a model has the same scale), a z-buffer, back-face culling, flat
-// shading by face normal and nearest-neighbour texture sampling. Show "uv"
-// draws the 2D texture sheet with the UV rectangles of the cubes.
+// shading by face normal (none for cubes whose "shade" flag is false) and
+// nearest-neighbour texture sampling. The view "sheet" puts four views into
+// one image. Show "uv" draws the 2D texture sheet with the UV rectangles of
+// the cubes.
 //
 // Render only reads the model. It may run concurrently with other readers;
 // the caller makes sure nobody modifies the model meanwhile.
@@ -22,11 +24,21 @@ import (
 	"github.com/nanaios/tsumiki/internal/model"
 )
 
-// MaxSize is the largest allowed image size.
-const MaxSize = 256
+// Image sizes in pixels (the image is square).
+const (
+	// MaxSize is the largest allowed size.
+	MaxSize = 768
+	// MinSize is the smallest allowed size; the sheet needs MinSheetSize.
+	MinSize      = 16
+	MinSheetSize = 64
+	// DefaultSize is the size when Options.Size is 0; the sheet uses
+	// DefaultSheetSize.
+	DefaultSize      = 512
+	DefaultSheetSize = 768
+)
 
-// MinSize is the smallest allowed image size.
-const MinSize = 16
+// ViewSheet is the view that draws the four SheetViews into one image.
+const ViewSheet = "sheet"
 
 // Show modes (Options.Show).
 const (
@@ -48,6 +60,10 @@ type Options struct {
 	// exactly like its UV rectangle on the texture (the corner
 	// model.FaceCorners calls top-left is at the top left), so top and
 	// bottom are yaw 180 with pitch 90 and -90.
+	//
+	// ViewSheet ("sheet") draws the four SheetViews of the model's kind in a
+	// 2x2 grid, each cell labeled with its view name. Show "uv" ignores the
+	// view.
 	View string
 	// Yaw and Pitch (degrees) place the camera explicitly: the camera
 	// direction from the model center is
@@ -58,7 +74,8 @@ type Options struct {
 	// pitch 0).
 	Yaw   *float64
 	Pitch *float64
-	// Size is the width and height in pixels, MinSize..MaxSize (0 = MaxSize).
+	// Size is the width and height in pixels, MinSize..MaxSize (the sheet:
+	// MinSheetSize..MaxSize); 0 = DefaultSize (the sheet: DefaultSheetSize).
 	Size int
 	// Highlight lists part IDs to draw highlighted: tinted orange and
 	// outlined (the outline also shows where a highlighted cube is hidden
@@ -77,7 +94,7 @@ type Options struct {
 }
 
 // viewNames lists the named views in documentation order.
-var viewNames = []string{"front", "back", "left", "right", "top", "bottom", "iso"}
+var viewNames = []string{"front", "back", "left", "right", "top", "bottom", "iso", ViewSheet}
 
 // viewAngles maps a view name to its (yaw, pitch) in degrees.
 var viewAngles = map[string][2]float64{
@@ -106,7 +123,7 @@ func Render(m *model.Model, o Options) ([]byte, error) {
 }
 
 // RenderImage is Render without the PNG encoding. The image is opaque and
-// o.Size (or MaxSize) pixels square.
+// o.Size (or the default size) pixels square.
 func RenderImage(m *model.Model, o Options) (*image.NRGBA, error) {
 	o, err := Normalize(m, o)
 	if err != nil {
@@ -116,30 +133,39 @@ func RenderImage(m *model.Model, o Options) (*image.NRGBA, error) {
 	if o.Show == ShowUV {
 		return drawUV(m, o, high), nil
 	}
+	if o.View == ViewSheet {
+		return drawViewSheet(m, o.Size, o.Show == ShowModel, high), nil
+	}
 	yaw, pitch := angles(o)
 	return drawScene(m, o.Size, newCamera(yaw, pitch), o.Show == ShowModel, high), nil
 }
 
 // Normalize checks o against m and returns it with the defaults filled in,
-// as Render uses it: Size is MinSize..MaxSize; Show is ShowModel,
-// ShowTexture or ShowUV; either View is a view name and Yaw and Pitch are
-// nil, or (explicit angles) View is "" and both Yaw and Pitch are set.
-// Errors are the same as Render's (with zero Options).
+// as Render uses it: Size is MinSize..MaxSize (MinSheetSize..MaxSize for the
+// sheet); Show is ShowModel, ShowTexture or ShowUV; either View is a view
+// name (or ViewSheet) and Yaw and Pitch are nil, or (explicit angles) View
+// is "" and both Yaw and Pitch are set. Errors are the same as Render's
+// (with zero Options).
 func Normalize(m *model.Model, o Options) (Options, error) {
 	if m == nil {
 		return Options{}, model.Errf(model.CodeInternal, "render: no model")
 	}
-	switch {
-	case o.Size == 0:
-		o.Size = MaxSize
-	case o.Size < MinSize || o.Size > MaxSize:
-		return Options{}, model.Errf(model.CodeInvalidOp, "size %d is out of range (%d..%d; 0 = %d)", o.Size, MinSize, MaxSize, MaxSize)
-	}
 	if o.View == "" {
 		o.View = "iso"
 	}
-	if _, ok := viewAngles[o.View]; !ok {
+	if _, ok := viewAngles[o.View]; !ok && o.View != ViewSheet {
 		return Options{}, model.Errf(model.CodeInvalidOp, "unknown view %q (use %s, or yaw and pitch)", o.View, strings.Join(viewNames, ", "))
+	}
+	sheet := o.View == ViewSheet && o.Yaw == nil && o.Pitch == nil && o.Show != ShowUV
+	switch {
+	case o.Size == 0 && sheet:
+		o.Size = DefaultSheetSize
+	case o.Size == 0:
+		o.Size = DefaultSize
+	case o.Size < MinSize || o.Size > MaxSize:
+		return Options{}, model.Errf(model.CodeInvalidOp, "size %d is out of range (%d..%d; 0 = %d, or %d for the sheet)", o.Size, MinSize, MaxSize, DefaultSize, DefaultSheetSize)
+	case sheet && o.Size < MinSheetSize:
+		return Options{}, model.Errf(model.CodeInvalidOp, "size %d is too small for the sheet (%d..%d)", o.Size, MinSheetSize, MaxSize)
 	}
 	if o.Yaw != nil || o.Pitch != nil {
 		var yaw, pitch float64
@@ -195,6 +221,22 @@ func angles(o Options) (yaw, pitch float64) {
 	}
 	a := viewAngles[o.View]
 	return a[0], a[1]
+}
+
+// Camera returns the camera angles in degrees (see Options) of options
+// normalized for a model of kind k: the view's angles, the explicit yaw and
+// pitch, or for the sheet the angles of its first view (iso). ok is false
+// for show "uv", which draws no 3D view.
+func Camera(k model.Kind, o Options) (yaw, pitch float64, ok bool) {
+	switch {
+	case o.Show == ShowUV:
+		return 0, 0, false
+	case o.View == ViewSheet:
+		v := SheetViews(k)[0]
+		return v.Yaw, v.Pitch, true
+	}
+	yaw, pitch = angles(o)
+	return yaw, pitch, true
 }
 
 // findTexture returns the texture with the given ID, else the first one

@@ -556,6 +556,29 @@ func TestBlockbenchKeys(t *testing.T) {
 	}
 }
 
+func TestDisplayAndGUILight(t *testing.T) {
+	m := lamp()
+	m.SetDisplay("gui", &model.DisplayTransform{Rotation: model.Vec3{30, 225, 0}, Scale: model.Vec3{0.625, 0.625, 0.625}})
+	m.SetDisplay("thirdperson_righthand", &model.DisplayTransform{Translation: model.Vec3{0, 2.5, 0}, Scale: model.Vec3{0.375, 0.375, 0.375}})
+	m.SetFrontGUILight(true)
+	files, warnings := run(t, m, target())
+	if len(warnings) != 0 {
+		t.Errorf("warnings: %q", warnings)
+	}
+	doc := decode(t, files[0].Data)
+	check(t, "gui_light", doc["gui_light"], "front")
+	check(t, "gui rotation", get(t, doc, "display", "gui", "rotation"), nums(30, 225, 0))
+	check(t, "gui translation", get(t, doc, "display", "gui", "translation"), nums(0, 0, 0))
+	check(t, "hand scale", get(t, doc, "display", "thirdperson_righthand", "scale"), nums(0.375, 0.375, 0.375))
+	data := string(files[0].Data)
+	if i, j := strings.Index(data, `"thirdperson_righthand"`), strings.Index(data, `"gui"`); i < 0 || j < 0 || i > j {
+		t.Errorf("slots out of order:\n%s", data)
+	}
+	m.SetFrontGUILight(false)
+	files, _ = run(t, m, target())
+	check(t, "side light", has(decode(t, files[0].Data), "gui_light"), false)
+}
+
 func TestTargetAndNameErrors(t *testing.T) {
 	cases := []struct {
 		id    string

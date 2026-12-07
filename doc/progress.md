@@ -1,6 +1,6 @@
 # 実装の進み具合と残りの作業
 
-最終更新：2026-12-05
+最終更新：2026-12-07
 
 設計資料（[spec.md](spec.md)）をもとに実装を進めています。この文書は、続きを始めるときに読むためのメモです。細かい取り決めは [contract.md](contract.md)（英語）にあります。
 
@@ -13,7 +13,7 @@
 
 ## 状態（2026-12-05、UI の改良の第1弾のあと）
 
-すべての部分の実装が終わり、実際の Claude Code とつないで動かす確認もほぼ済みました。2026-12-05 に UI の改良の第1弾を行いました（下の「残りの作業」の6）。残りは、ゲームでの確認、Go 側の見直し、画面側の見直し、仕上げです。
+すべての部分の実装が終わり、実際の Claude Code とつないで動かす確認もほぼ済みました。2026-12-05 に UI の改良の第1弾を行いました（下の「残りの作業」の6）。2026-12-06 に、Claude の作業をカメラで追う機能を足しました（下の「残りの作業」の9）。残りは、ゲームでの確認、Go 側の見直し、画面側の見直し、仕上げと、使用感のテストで見つかった課題（下の「残りの作業」の10）です。2026-12-07 に、テクスチャにシンプルなグラデーションを付ける案を検討し、同じ日に実装しました（下の「残りの作業」の11）。同じ日に、Claude が `render` で見た角度へカメラを回す機能（下の「残りの作業」の12）と、ブロックとアイテムの見え方（`display`）を設定する「見え方」タブ（13）も足しました。
 
 | 部分 | 状態 |
 | --- | --- |
@@ -31,9 +31,9 @@
 | `internal/relay`（中継役） | 完成。テストあり（仮の常駐プロセスを相手に、ヘッダー、NO_WORKSPACE、help、再起動後の再接続と再選択） |
 | `cmd/tsumiki`（CLI） | 完成。テストあり。バイナリを作って全体をつなぐ e2e テストも通る（`-short` で省ける） |
 | `web/src` の画面の枠（レイアウト、アウトライナー、プロパティ、ロックの帯、ステータスバー、ショートカット、コピーと貼り付け、モデル一覧） | 完成。テストあり。2026-12-05 に UI を改良した（[ui-guidelines.md](ui-guidelines.md)） |
-| `web/src/viewport`（3D ビュー） | 完成。テストあり。サーバーなしの仮ページで、表示、選択、4つの編集ハンドル、描画、カメラを目で確かめた |
+| `web/src/viewport`（3D ビュー） | 完成。テストあり。サーバーなしの仮ページで、表示、選択、4つの編集ハンドル、描画、カメラを目で確かめた。2026-12-06 に「カメラで追う」（`follow.ts`）を足し、2026-12-07 に Claude の `render` の角度へ回る動きを足した |
 | `web/src/uv` と `web/src/lib/paint.ts`（UV とテクスチャの画面、描画の道具） | 完成。テストあり。実際の画面で動きを確かめた（下の「第6組で確かめたこと」） |
-| プラグイン（`plugins/tsumiki`） | 実際の Claude Code で読み込めることを確かめた（`--plugin-dir`。下の「つないで動かす段階で確かめたこと」）。マーケットプレイスからの導入は未確認 |
+| プラグイン（`plugins/tsumiki`） | 実際の Claude Code で読み込めることを確かめた（`--plugin-dir`。下の「つないで動かす段階で確かめたこと」）。2026-12-07 に、tsumiki を自動で落とす起動役を足した（下の「残りの作業」の14）。GitHub からの導入は、push したブランチで確かめた。macOS と Linux は CI のテストだけ |
 | CI、リリース、ビルドの手順、説明書 | 書いてある（動作は未確認） |
 
 2026-12-04 の確認（つないで動かす段階のあと）：`go vet ./...` が通り（Linux と macOS 向けにも vet した）、12のパッケージすべて（cmd/tsumiki の e2e を含む）で `go test -race ./...` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の309件が通ります。
@@ -61,6 +61,61 @@
 8. **リリース**（v0.1.0 をプレリリースとして公開、2026-12-05。ユーザーの指示）：
    - 手順：wip/implementation から main へのプルリクエストで CI（Ubuntu、Windows、macOS）を初めて通し、マージしてから、main に `v0.1.0` のタグを付けます。リリースのワークフロー（`.github/workflows/release.yml`）が6種類のバイナリを作って GitHub Release を公開するので、そのあとでプレリリースの印を付けます。
    - プレリリースにした理由：ゲームでの確認とマーケットプレイスからの導入が、まだだからです。配布したバイナリでこの2つを確かめ、問題がなければプレリリースの印を外します（`gh release edit v0.1.0 --prerelease=false --latest`）。直すところがあれば v0.1.1 などを出します。
+9. **Claude の作業をカメラで追う**（済み、2026-12-06。ユーザーの依頼。サブエージェントは使わず）：
+   - Claude が変えた場所へ 3D ビューのカメラが動く機能を、画面側だけで足しました（Go 側とやり取りの形は変えていません）。決まりと理由は [decisions.md](decisions.md) の「Claude の作業をカメラで追う」、取り決めは contract §14 にあります。
+   - 書いたもの：`web/src/viewport/follow.ts`（どこを映し、どう動かすかを決める関数）と `follow.test.ts`（23件）。`controller.ts`（変更を集める、滑らかに動かす、陰の判定、人の操作で止める）、`camera.ts`（`view`、`lens`、`setView`）、`editor.svelte.ts`（`follow`、`followPaused`、`onClaudeChange`）、`types.ts`（`ClaudeChange`、`PaintedRect`、ViewCommand の `follow`）、`LockBand.svelte`（切り替えのボタンと「追従を再開」）、カメラのアイコン、文言。
+   - 確かめたこと：`svelte-check` はエラーも警告も0件、`vitest` は339件が通る。`npm run build` が通る。一時フォルダのワークスペース（`TSUMIKI_HOME` も一時フォルダ）で、ビルドしたバイナリの常駐プロセスと MCP クライアント（Claude 役のスクリプト）を使い、内蔵ブラウザの実際の画面で次を確かめた：画面に収まる変更では動かない。画面外のしっぽでモデル全体を映す。小さな目には寄る。裏を向いた面を塗ると見える向きへ回る。頭の陰の鼻先を変えると前へ回る。ドラッグやホイールで止まり、止めている間は動かない。「追従を再開」で戻る。オフでは動かず、オンに戻すと最後の変更を映す。Claude のロックが終わると止めた状態が解ける。帯は 651px でラベルを残してボタンをアイコンだけにし、1280px では「カメラで追う」の文字も出る。Go のテストは、Go を変えていないので回していない。
+   - 残したこと：Claude の `render` の角度にカメラを合わせる案（Go 側に新しいイベントが要る。2026-12-07 に実装した。12）。塗った面がほかのパーツに隠れている場合の扱い。実際の Claude（Claude Code）で試すこと。
+10. **使用感のテストで見つかった課題**（2026-12-06。カメラの件は記録だけ。モデルの質は比べて、直す案の1〜3を実装した）：
+   - テストの内容：ユーザーの依頼で、魔法 Mod 用の「魔術の祭壇」（ブロック）を、その場で Claude に作らせた。Claude（このセッションの Claude Code）が MCP のツールをスクリプトで呼び、17回の呼び出しで、形、テクスチャ（16×16 を4枚）、`render` での確認、保存と書き出しまで進めた。help は読んでいない。ユーザーは内蔵ブラウザで作業を見ていた。
+   - **カメラは変更のたびに寄せる**：祭壇が1ブロックに収まり、最初の視点の中で作業が終わったので、カメラは一度も動かなかった（「画面に収まっていれば動かない」決まりのとおり）。ユーザーは、変更のたびにその場所へ寄るほうが好み。決めること：どこまで寄るか（変えたパーツが画面のどのくらいを占めるか、周りをどこまで入れるか）、向きを保つか、モデル全体に及ぶ大きな変更の扱い、変更が続けて来たときに揺れすぎないか、今の控えめな動きも設定で選べるようにするか。
+   - **作ったモデルの質**：ユーザーは、以前 Blockbench 向けの非公式 MCP（[jasonjgardner/blockbench-mcp-plugin](https://github.com/jasonjgardner/blockbench-mcp-plugin)。Blockbench に MCP サーバーを足すプラグイン）を使ったときのほうが、出来上がりの質が高かったと感じた。Tsumiki の MCP の形が、Claude にとって使いやすくないのかもしれない。考えられる原因（比べた結果は下）：
+     - ツールの形：6個の粗いツールに操作を JSON の配列で渡し、詳しい使い方は help で読む（[decisions.md](decisions.md) の「MCP の設計」）。使い方を探る手間がかかり、細かく試す回数が減るのかもしれない。
+     - テクスチャの描き方：ピクセルを並べる操作（`pixels`、`rect`、`line`）が中心で、`paint_face` の陰影も単純。陰影やグラデーションを付ける手段や、解像度を上げたときの描き方が足りないのかもしれない。
+     - 出来の確かめ方：`render` は 256px までで陰影も簡単なので、細かい出来を判断しにくいのかもしれない。
+     - 作り方の手引き：help とスキルに、質を上げる手順（パーツの数、色の段階、陰影の付け方、確かめる回数）がない。
+     - テストの条件：今回は Claude がスクリプト経由で、help を読まずに手早く作った。テストの進め方が質を下げた面もある。
+   - 比べた（2026-12-06、ユーザーの依頼。サブエージェントは使わず）：同じ依頼（魔術の祭壇）を、Opus 5.5 のヘッドレスの Claude Code で、Tsumiki とプラグイン（Blockbench 5.2.4、プラグイン 1.10.1、`risky_eval` は外した）の両方に作らせた。プラグインのコードは読んでいない。結果と考察は [mcp-comparison.md](mcp-comparison.md)。
+     - 出来：プラグイン側のほうが細部が多く（パーツ19対9、別のキューブの炎、金の柱）、平らな下地にくっきりした模様を描いていて、見た目がよかった。ただし、時間は約4倍（193秒対51秒）、料金は約6倍かかり、保存もされなかった。
+     - 原因の見立て：ツールの数や描画の道具ではなさそう（プラグイン側も1pxの点と矩形で描いた）。help の workflow の「呼び出しを少なく」と「ノイズを少し」の勧め、256px の `render` を1回見ただけの確かめ方で、Claude が一度で作って見直さなかったことが大きい。
+     - 直す案：手引きを「段階を分けて、見て直す」に変え、テクスチャの描き方の目安を書く。`render` を大きくし、複数の向きを1回で見られるようにする。edit に `shade` と `light_emission` を足す。直したあとでもう一度比べる。
+   - 直した（2026-12-06、ユーザーの依頼で直す案の1〜3。サブエージェントは使わず）：中身は [mcp-comparison.md](mcp-comparison.md) の「直したこと」、理由は [decisions.md](decisions.md) の「作りの質：段階を分けて、見て直す」。
+     - 手引き：help の workflow から「Keep calls few」を外して段階ごとに見て直す形にし、新しい話題 `quality`（形、テクスチャの描き方、確かめ方）を足した。instructions とスキルも合わせた。
+     - render：最大 768px（既定 512px）。`view: "sheet"` で4方向を1枚に。`shade: false` は陰影なしで描く。
+     - edit：ブロックとアイテムのキューブに `shade` と `light_emission`。`.bbmodel` の要素のキー（Cube.Extra）に入れ、`model.Cube` の `Shade`、`SetShade`、`LightEmission`、`SetLightEmission` で読み書きする（書き出しも同じものを使うようにした）。
+     - 確かめたこと：`go vet`、`go test -race`（12のパッケージ、e2e を含む）が通る。ビルドしたバイナリを MCP クライアントで動かし、画像と書き出しを確かめた。画面側は変えていないので、`svelte-check` と `vitest` は回していない。
+     - contract（§2、§3、§7）と spec を直した。
+   - 比べ直した（2026-12-06、ユーザーの依頼で直す案の4）：直したあとの Tsumiki（コミット前のコード）に、同じ依頼を同じ条件（Opus 5.5）で作らせた。結果は [mcp-comparison.md](mcp-comparison.md) の「直したあとの比較」。
+     - 出来：パーツ17（直す前は9、プラグインは19）。土台の段、柱頭、張り出した金の縁、浮いた水晶と上下の先、別のキューブの炎（`shade: false`、`light_emission` 14）が加わり、テクスチャも平らな下地にくっきりした模様になった。プラグインの結果に近づいた。
+     - かかったもの：92秒、18回の呼び出し、エラー0、料金の目安 0.44ドル（直す前の約1.8倍、プラグインの約1/3）。
+     - 効いたのは主に help の `quality`。sheet は2回見たが、見たあとで直すことはなかった。見て直す流れを強める手引きの案はある（まだ決めていない）。
+11. **シンプルなグラデーション**（検討と実装は済み、2026-12-07。ユーザーの依頼。サブエージェントは使わず）：
+   - いきさつ：先に「テクスチャの描き方を増やす」案（グラデーションの段とディザ、重ね方、丸石・木材・金属などの質感のひな形、エディタの試し塗り）を検討した（2026-12-06〜07、コミット 80315e9）。ユーザーが、質感まわりは好みではないと分かったので、その検討は破棄し（文書、画像、試作を消した）、代わりにシンプルなグラデーションを検討した。中身と見本は [gradient-study.md](gradient-study.md)。
+   - 案：Claude は `paint_face` と `rect` の `color` に色の並び（2〜16色）を渡し、向きを `angle`（CSS と同じ数え方）で決める。エディタは描画の道具に「グラデーション」を足す（塗りつぶしと同じ範囲に、ドラッグでメインの色からサブの色へ。結果は `pixels` の操作で送る）。書き込みは置き換えのまま。重ね方、レイヤー、段、放射は入れない。
+   - 見本の画像（`doc/images/gradient-*.png`）は、使い捨ての試作（HTML と JavaScript）とヘッドレスの Chrome で作った。試作は残していない。
+   - 実装（2026-12-07、ユーザーの依頼「資料を参考に実装して」）：「まだ決めていないこと」はどれも案のとおり（decisions.md）。Go は `internal/paint/gradient.go`（色の並びと `angle` の読み取り、計算、混ぜ方）と `rect`、`paint_face` の対応、テスト `gradient_test.go`。help は `texture`、`texture.ops`、`quality` と、プラグインのスキルを更新。画面は `web/src/lib/paint.ts`（`Stroke` の道具 `gradient`、`mixRGBA`、`gradientT`）、道具の型、上のバーと UV パネルのボタン、アイコン、文言（日本語と英語）、テスト。資料は contract §4 と §14、spec、usage、decisions。
+   - 確かめたこと：`go build ./...`、`go vet ./internal/paint/`、`gofmt`、全体の `go test ./...`（e2e を含む。`-race` なし）、全体の `vitest`（346 件）、`svelte-check`（0 エラー）。使用量の都合で、`go test -race ./...` と実際の Claude での確認はまだ。
+   - 画面での確認（2026-12-07、ユーザーの依頼「画面で確かめる」）：使い捨てのワークスペース（`TSUMIKI_HOME` はセッションの作業フォルダ）で `tsumiki serve`（`TSUMIKI_DEV_ORIGINS=http://localhost:5173`）と Vite の開発サーバーを起動し、内蔵ブラウザで確かめた。ブロック1つと、白い四角と縁と Claude の `rect` のグラデーション（`angle` 90）を描いたテクスチャを、小さな MCP クライアントで用意した。道具のボタンは上のバーと UV パネルの両方に出て、上のバーのツールチップはキーなしの「グラデーション」。UV パネルでのドラッグは、起点と同じ色の範囲だけを黒から白へ塗り、サーバーの `read_region` で値（8行で #000000、#242424 … #ffffff）と、履歴の「t1 にグラデーションを描画」1件を確かめた。3D ビューでのドラッグも、面の向きどおりに茶色の範囲だけを塗った。取り消しも効いた。ブラウザの道具のドラッグは Shift を送れず、右ボタンのドラッグもできないので、Shift（水平にそろう）、右ボタン（サブの色からメインの色へ）、動かさずに離す（履歴が増えない）、ドラッグ中の Esc（何も変わらない）は、UV パネルにポインターのイベントを JavaScript で送って確かめた。
+   - 使い方の見本（2026-12-07、ユーザーの依頼）：同じ使い捨てのワークスペースで、このセッションが MCP ツールを直接呼んで、「近未来的な機械」（グラデーションを使う）と「中世の木製工作台」（ノイズを使う）のブロックを作った。テストの成果物として [samples/](samples/) に残した（モデル、テクスチャ、送った操作、render の画像、作って分かったこと）。
+   - 次：実際の Claude に頼んで塗ってもらう確認。`go test -race ./...` は、12 の確認のときに全体で回して通った（2026-12-07）。
+12. **Claude の render の角度にカメラを合わせる**（済み、2026-12-07。ユーザーの依頼。サブエージェントは使わず）：
+   - Claude が `render` でモデルを確かめると、エディタの 3D ビューのカメラが同じ角度へ回り、モデル全体を映します（`sheet` は最初の iso の角度。`show: "uv"` では動かない）。「カメラで追う」の続きで、動くのは Claude がロックを持っている間だけです。切り替え、一時停止、「追従を再開」も同じものを使います。決まりと理由は [decisions.md](decisions.md) の「Claude の render の角度にカメラを合わせる」、取り決めは contract §7、§11、§14 にあります。
+   - 書いたもの：Go は `render.Camera`（角度の計算）、`core.EventRender` と `core.RenderView`、`Document.Rendered`、MCP の `render` からの呼び出し、WebSocket の `render` メッセージ。画面は `types.ts`（`RenderMessage`、`ClaudeChange` の `render`）、`editor.svelte.ts`、`follow.ts`（`renderDirection`、`planRender`、`screenUp`）、`controller.ts`（`onClaudeRender`、`showRender`、`glideTo`。「追従を再開」は、最後の変更か render のうち新しいほうを映す）、ツールチップの文言（日本語と英語）。テストは render、core、mcpserver、server と `follow.test.ts`（3件。画面の右と上が Go の render のカメラと揃うことを、名前のある向きと明示した角度で確かめる）。
+   - 確かめたこと：`go vet ./...`、`go test -race ./...`（12のパッケージ、e2e を含む）、`vitest`（349件）、`svelte-check`（エラーも警告も0件）が通る。使い捨てのワークスペース（`TSUMIKI_HOME` はセッションの作業フォルダ）で、ビルドしたバイナリの `tsumiki serve`（`TSUMIKI_DEV_ORIGINS=http://localhost:5173`）と Vite の開発サーバーを動かし、Claude 役の小さな MCP クライアント（いつも同じ `Tsumiki-Connection` を使う）で、向きの分かるブロックを作った。内蔵ブラウザで次を確かめた：front、top（北が上）、sheet（iso）で、Claude の画像と同じ向きになる。手でカメラを動かして止めている間の render では動かず、「追従を再開」で最後の render（front）を映す。編集の直後に render が来ると、render の向き（back）で終わる。Claude がロックを返したあとの render では動かない。コンソールのエラーはなかった。
+   - 残したこと：実際の Claude（Claude Code）で試すこと。`render` の `highlight` を画面で使うこと。
+13. **見え方（display）のタブ**（済み、2026-12-07。ユーザーの依頼「Blockbench みたいに、編集、描画の次のタブを作って」。サブエージェントは使わず）：
+   - ブロックとアイテムで、アイテムとしての見え方（モデル JSON の `display`）を、上のバーの「見え方」タブで設定できるようにしました。場所は9つ（三人称と一人称の右手・左手、頭、インベントリ、地面、額縁、棚）。3D ビューは選んだ場所でゲームが描く位置にモデルを置き、単色の箱のプレイヤー、額縁、インベントリのマス、地面、棚板を添えます。Claude も新しい操作 `set_display` と `set_model` の `gui_light` で同じ設定ができます。決まりと理由は [decisions.md](decisions.md) の「見え方（display）のタブ」、取り決めは contract §2、§3、§7、§10、§14 にあります。
+   - 書いたもの：Go は `internal/model/display.go`（`Display`、`SetDisplay`、`FrontGUILight`、`ParentModel`。値は `.bbmodel` の `display` と `front_gui_light` のまま）と Doc の `display`、`parent_model`、`gui_light`、`internal/ops/display.go`（`set_display`）と `set_model` の `gui_light`、書き出しの `gui_light`、query の outline の `display:` の行、help の新しい話題 `display` と edit.ops、kinds、editor、プラグインのスキル。画面は `lib/display.ts`（ゲームと同じ値の決め方、Minecraft の親モデルの値、プリセット）、`components/DisplayPanel.svelte`、`viewport/displayscene.ts`（場所ごとの置き方、カメラ、添える形）、`controller.ts`（タブの出入り、固定の視点、このタブでは選択や追従をしない）、`camera.ts`（視野の変更、平行投影への切り替え、固定）、`stage.ts`（グリッドを隠す）、上のバー、ショートカット（このタブには道具のキーがない）、文言（日本語と英語）。テストは Go の model、ops、export、mcpserver と、`display.test.ts`、`displayscene.test.ts`（16件）。
+   - 確かめたこと：`go vet ./...`、`go test -race ./...`（12のパッケージ、e2e を含む）、`vitest`（365件）、`svelte-check`（エラーも警告も0件）が通る。使い捨てのワークスペースで、ビルドしたバイナリの `tsumiki serve` と Vite の開発サーバーを動かし、Claude 役の MCP クライアントでキューブの剣（アイテム）を作って、画面を確かめた。内蔵ブラウザのペインがほかのタブの後ろにあったので、画面はヘッドレスの Chrome（DevTools プロトコル）で操作して撮った。確かめたこと：「見え方」タブで、親（`minecraft:block/block`）の値と、その出どころが出る。三人称、インベントリ、一人称、頭、額縁、地面のプレビューが、ゲームの置き方どおりになる。「道具」のプリセットが棚以外に書き込まれ、点が付く。数字を1つ変えると、その場所の3つの値がまとめて書かれる（三人称・右手の回転 Z を 10 にすると、剣が前へ少し上向きに出る）。「設定を消す」、GUI の光、元に戻す・やり直しが効く。Claude の `set_display` がその場でパネルとプレビューに出て、Claude の編集中は読み取り専用になる。編集タブに戻ると、元のカメラ、グリッド、パネルに戻る。エンティティではタブが押せず、理由がツールチップに出る。保存した `.bbmodel` に `display` と `front_gui_light` が入る。書き出しは、このワークスペースに Mod の ID がなかったので画面では確かめず、Go のテストに任せた。
+   - 残したこと：実際の Claude（Claude Code）とゲームでの確認。インベントリの光（正面から）をプレビューの陰影に出すこと。棚の正確な置き方。3D ビューのハンドルで値を動かすこと。親モデル（`parent`）を画面で変えること（キューブのモデルに `item/generated` を親にすると要素が描かれないため、今回はプリセットで値を書き込む形にした）。
+14. **プラグインを配りやすくする**（済み、2026-12-07。ユーザーの依頼「プラグイン化を進めて、配布しやすい形にして」。サブエージェントは使わず。Claude Code の説明書を読むためにだけ web-fetch を1回使った）：
+   - プラグインだけで使い始められるようにしました。プラグインの起動役（`bin/tsumiki`、`bin/tsumiki.cmd`、`scripts/install.ps1`）が、プラグインと同じ版の tsumiki を GitHub Releases から落として `checksums.txt` で確かめ、`~/.tsumiki/bin/<版>/` に置いてから動かします。`.mcp.json` のコマンドは `${CLAUDE_PLUGIN_ROOT}/bin/tsumiki`。プラグインの `bin/` は Claude のシェルの PATH にも入るので、Claude が `tsumiki init` を実行できます。決まりと理由は [decisions.md](decisions.md) の「プラグインが tsumiki を落とす」。
+   - 書いたもの：起動役の3つのファイル、`plugin.json`（説明、`documentationUrl`、`supportUrl`、`network.hosts`）、`marketplace.json`（版を消し、`category` と `tags` を足した）、スキルの「Before you start」、リリースのワークフロー（タグとプラグインの版を比べる）、テスト `cmd/tsumiki/plugin_test.go`（マニフェストの形、改行、実行権限、それに手元の仮のリリースを相手に、初回のダウンロード、2回目、`TSUMIKI_BIN`、チェックサムの不一致、つながらないとき。Windows では `tsumiki.cmd` と Git Bash の両方）。資料は README（英語と日本語）、usage、spec、decisions。
+   - 確かめたこと（この PC、Windows、Claude Code 2.1.335）：`claude plugin validate --strict` がマーケットプレイスとプラグインの両方で通る（プラグインのディレクトリ向けの、アイコンがないという警告だけ）。本物の v0.1.0 のリリースを相手に、`tsumiki.cmd` が初回 2.5 秒で落として確かめ、2回目は 80 ミリ秒で動く。Git Bash からも動く。Claude Code が `--plugin-dir`（パスに空白を含む場所に写したもの）でこの起動役から MCP サーバーを起動し、落としてつながった。`CLAUDE_CONFIG_DIR` を使い捨てのフォルダにして、手元の複製を `claude plugin marketplace add` と `claude plugin install tsumiki@tsumiki` で入れ、MCP サーバーがつながった。Haiku の Claude に頼むと、Claude のシェルで `tsumiki` がプラグインの起動役を指し、`tsumiki version` が動いた。`go test -race ./cmd/tsumiki` の新しいテストが通る。macOS と Linux の sh の起動役は、この PC では動かせないので、CI の Go のテスト（Ubuntu と macOS）で確かめる。
+   - コミット `17a91f0` を push し、main へのプルリクエスト nanaios/tsumiki#2（v0.1.0 以降の11件のコミットをまとめたもの）を出した（ユーザーの指示「push や PR まで、すべてやって」）。push したあと、`CLAUDE_CONFIG_DIR` を使い捨てのフォルダにして `claude plugin marketplace add nanaios/tsumiki#wip/implementation` と `claude plugin install tsumiki@tsumiki` を実行し、GitHub から入れたプラグインの起動役が v0.1.0 のリリースを落として MCP サーバーがつながることを確かめた。
+   - 版を 0.2.0 に上げた（ユーザーの指示）。プルリクエストをマージしたら、すぐに main にタグ `v0.2.0` を push する。プレリリースの印を付けるかは、v0.1.0 と同じくユーザーに確かめる。
+   - 残したこと：main とリリースの v0.2.0 での導入（`/plugin marketplace add nanaios/tsumiki`）。macOS と Linux で実際に動かすこと（CI のテストのほかに）。プラグインのアイコン（ユーザーが決める）。チームで使うときの `.claude/settings.json`（`extraKnownMarketplaces` と `enabledPlugins`）の案内は、動きを確かめていないので書いていない。
+   - 次の版を出すとき：`plugin.json` の版を上げて main にマージし、すぐにタグ `v<版>` を push する。main に入ってからリリースができるまでの数分は、新しい版のプラグインを入れた人の起動役がリリースを見つけられない。
 
 ## 第5組で確かめたこと
 
@@ -116,7 +171,7 @@ Claude デスクトップアプリに入っている Claude Code（claude.exe 2.
 これからの担当への申し送りです。
 
 - **server からつなぎの段階へ**：`internal/webui/ui/dist` は git の管理外です。画面を変えたら `npm run build` をやり直してから Go のバイナリを作ってください（e2e テストのバイナリにも、そのとき dist にある画面が入ります）。
-- **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。
+- **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。Claude の変更は `editor.onClaudeChange` で 3D ビューに届き、`follow.ts` がカメラの動きを決めます（ViewCommand の `follow` で、最後の変更を映し直します）。
 - **relay と CLI の動き**：
   - 中継役は、常駐プロセスの PID が変わったとき（再起動）と、選んでいたはずなのに NO_MODEL_SELECTED が返ったとき（セッションを持たない新しいプロトコルで再起動に気づけなかったとき）に、最後に選んだモデルを黙って選び直してから呼び出しをやり直します。
   - 呼び出しをやり直すのは、届いていないことが確かなとき（接続の拒否、セッションがない、トークンの拒否）に1回だけです。ほかの失敗は INTERNAL で「`model info` で確かめてから」と返します。
@@ -127,6 +182,8 @@ Claude デスクトップアプリに入っている Claude Code（claude.exe 2.
   - テスト用の Mod で、`claude -p --model sonnet --output-format stream-json --verbose --permission-prompts none --allowedTools mcp__tsumiki --strict-mcp-config --mcp-config .mcp.json` のように動かします。
   - このセッションの環境変数（`CLAUDE*`、`ANTHROPIC_*`）は外し、`TSUMIKI_HOME` と、作ったバイナリのある PATH を渡します。
   - `--strict-mcp-config` を付けないと、アカウントのコネクタ（メールなど）も読み込まれます。
+  - プラグインで試すときは `--plugin-dir plugins/tsumiki` を付け、`TSUMIKI_BIN` に作ったバイナリを指定します（指定しないと、起動役がプラグインの版のリリースを `~/.tsumiki/bin/` に落とします。`TSUMIKI_HOME` を使い捨てのフォルダにすれば、本物の `~/.tsumiki` には触りません）。マーケットプレイスからの導入を試すときは、`CLAUDE_CONFIG_DIR` を使い捨てのフォルダにすると、ユーザーの設定を変えずに済みます（`claude plugin` と `claude mcp list` はログインなしで動く）。
+- **プラグインの起動役の実行権限**：`plugins/tsumiki/bin/tsumiki` は Git で実行権限（100755）が要ります。Windows では Git が権限を見ないので、初めてコミットするときに `git update-index --chmod=+x plugins/tsumiki/bin/tsumiki` を実行します。CI の Ubuntu と macOS のテスト（`TestPluginManifests`）が、権限がないと失敗します。改行は `.gitattributes` で決まります（sh は LF、`.cmd` と `.ps1` は CRLF）。
   - 何度かのやり取りで同じ接続を保つには、`--input-format stream-json` で1つのプロセスにメッセージを続けて送ります。
 - **契約からの小さな逸脱**（各パッケージのコメントにも書いてあります）：
   - ops：`mirror_copy` で y 軸か z 軸に沿って反転するときは、UV を幾何的に正しい向きに反転します。`set_model` は面ごとの UV を拡大縮小せず、UV がはみ出すと警告します。

@@ -1,0 +1,13 @@
+{"label":"暗い金属の色の変化を広げる","ops":[
+{"op":"palette","set":{"gr_a":"#47515f","gr_b":"#353d49","gr_c":"#262c35"}},
+{"op":"paint_face","cube":"c1","color":["gr_a","gr_b","gr_c"],"angle":135,"shading":"bevel"},
+{"op":"paint_face","cube":"c8","color":["gr_a","gr_b","gr_c"],"angle":135,"shading":"bevel"},
+{"op":"paint_face","cube":"c11","color":["gr_a","gr_b","gr_c"],"angle":135,"shading":"bevel"},
+{"op":"rect","x":3,"y":3,"w":10,"h":10,"color":["glow","glow_b"],"angle":135,"fill":false},
+{"op":"pixels","points":[[1,7,"grh_a"],[1,8,"grh_a"],[14,7,"grh_a"],[14,8,"grh_a"],[7,1,"grh_a"],[8,1,"grh_a"],[7,14,"grh_a"],[8,14,"grh_a"]]},
+{"op":"pixels","x":3,"y":17,"rows":["ababababab"],"key":{"a":"gr_dk","b":"gr_lo"}},
+{"op":"pixels","points":[[1,17,"glow"],[14,17,"glow"]]},
+{"op":"pixels","points":[[15,20,"glow"],[18,20,"glow"],[21,20,"glow"]]},
+{"op":"rect","x":50,"y":21,"w":5,"h":1,"color":["glow_b","glow","glow_w"],"angle":90},
+{"op":"pixels","points":[[56,21,"amber"]]}
+]}

@@ -96,6 +96,11 @@ Key facts:
   Allocate with `m.NewGroupID()`, `m.NewCubeID()`, `m.NewTextureID()`.
 - Cube: From, Size (>= 0), Origin (pivot), Rotation (degrees, R = Rz·Ry·Rx),
   Inflate, Mirror (box UV), UVOffset (box UV), Visible, Faces (always six).
+  The block/item element flags `shade` (default true) and `light_emission`
+  (0..15, default 0) stay in Cube.Extra under their .bbmodel keys; read and
+  write them only with `c.Shade()`/`c.SetShade(v)` and
+  `c.LightEmission()`/`c.SetLightEmission(n)` (`cubeflags.go`; the default
+  values remove the key).
 - Face: UV [x1,y1,x2,y2] in UV space, Texture (short ID or ""), Rotation
   (0/90/180/270 clockwise), Cullface, TintIndex (-1 none), Enabled.
 - **Entity models are single-texture**: every face uses `Textures[0]`
@@ -117,7 +122,19 @@ Key facts:
   corners TL,TR,BR,BL seen from outside get UV corners [x1,y1],[x2,y1],
   [x2,y2],[x1,y2]; up has its top edge toward north (-Z), down toward
   south (+Z); north is seen from -Z (its left is +X).
-- `m.Doc()` is the JSON document (same field names as `web/src/lib/types.ts`).
+- **Display settings** (block/item; `model/display.go`): the transforms of
+  the display slots (`model.DisplaySlots`: thirdperson_righthand,
+  thirdperson_lefthand, firstperson_righthand, firstperson_lefthand, head,
+  gui, ground, fixed, on_shelf) stay in Model.Extra["display"] as
+  Blockbench stores them; read and write them only with `m.Display()` (the
+  slots set; missing values = rotation 0, translation 0, scale 1) and
+  `m.SetDisplay(slot, *DisplayTransform)` (nil removes the slot; slots are
+  written in DisplaySlots order, other keys of a slot and unknown slots are
+  kept). `m.FrontGUILight()`/`SetFrontGUILight` keep the preserved
+  `front_gui_light` flag; `m.ParentModel()` reads the preserved `parent`.
+- `m.Doc()` is the JSON document (same field names as `web/src/lib/types.ts`);
+  block/item models add `display` (the slots set, omitted when none),
+  `parent_model` (omitted when unset) and `gui_light` ("front" or omitted).
 - Colors: `model.ParseColor` (#rgb, #rgba, #rrggbb, #rrggbbaa, transparent),
   `model.FormatColor`, `model.ResolveColor` (palette names).
 - Names: `model.ValidResourceName` for new model and texture names
@@ -140,14 +157,15 @@ in the same batch with `"as": "$name"`. Vectors are `[x,y,z]` numbers (finite).
 | op | fields | notes |
 |---|---|---|
 | `add_group` | `name` (req), `parent` ("" root, default ""), `origin` (default: parent group's origin, or [0,0,0]), `rotation` (default 0), `visible` (default true), `index` (position among siblings; default append), `as` | |
-| `add_cube` | `name` (default "cube"), `parent`, `from` (req), `size` (req, each >= 0), `origin` (default: entity → parent group's origin or [0,0,0]; block/item → cube center), `rotation` (default 0), `inflate` (default 0), `mirror` (default false), `uv_offset` (box; default: auto-placed into free space with PackBoxUV logic; if no space, [0,0] and a warning line), `faces` (per_face; see `set.faces`; default: Minecraft default UVs for the face position, see below, and texture = first texture or ""), `visible`, `index`, `as` | |
+| `add_cube` | `name` (default "cube"), `parent`, `from` (req), `size` (req, each >= 0), `origin` (default: entity → parent group's origin or [0,0,0]; block/item → cube center), `rotation` (default 0), `inflate` (default 0), `mirror` (default false), `uv_offset` (box; default: auto-placed into free space with PackBoxUV logic; if no space, [0,0] and a warning line), `faces` (per_face; see `set.faces`; default: Minecraft default UVs for the face position, see below, and texture = first texture or ""), `shade` (block/item; default true), `light_emission` (block/item; whole number 0..15, default 0), `visible`, `index`, `as` | |
 | `delete` | `ids` (array) | Groups delete their subtree. Texture IDs remove the texture; faces that used it get texture "". |
 | `duplicate` | `ids`, `offset` ([dx,dy,dz], default 0), `parent` (default: same parent; copy inserted right after the original), `as` (string for one id, or array aligned with ids) | Deep copy with new IDs/uuids, same names. Box UV offsets are kept. |
-| `set` | `ids` (array) or `id`; any of `name`, `from`, `size`, `origin`, `rotation`, `inflate`, `mirror`, `uv_offset`, `visible`, `faces`, `move` | Vector components may be `null` = keep. `move` [dx,dy,dz] shifts cubes (from and origin) and groups (origin and every descendant). Groups accept only name, origin, rotation, visible, move. `faces`: `{"north": {"uv":[..], "texture":"t1", "rotation":90, "cullface":"north", "tintindex":0, "enabled":true}, ...}`, partial per face; the key `"all"` applies to all six. In box mode `faces.uv` is INVALID_OP (use uv_offset). |
+| `set` | `ids` (array) or `id`; any of `name`, `from`, `size`, `origin`, `rotation`, `inflate`, `mirror`, `uv_offset`, `visible`, `faces`, `shade`, `light_emission`, `move` | `shade` and `light_emission`: block/item cubes, as in add_cube. Vector components may be `null` = keep. `move` [dx,dy,dz] shifts cubes (from and origin) and groups (origin and every descendant). Groups accept only name, origin, rotation, visible, move. `faces`: `{"north": {"uv":[..], "texture":"t1", "rotation":90, "cullface":"north", "tintindex":0, "enabled":true}, ...}`, partial per face; the key `"all"` applies to all six. In box mode `faces.uv` is INVALID_OP (use uv_offset). |
 | `reparent` | `ids`, `parent` ("" = root), `index` (optional) | Coordinates do not change (they are absolute). Cycles → INVALID_OP. |
 | `mirror_copy` | `ids`, `axis` ("x" default, "y", "z"), `center` (plane coordinate, default 0), `rename` (default true), `as` | Copies mirrored across the plane: cube from' = 2c - (from+size), origin' = 2c - origin on that axis; rotation components of the other two axes negate (x-axis mirror negates rot y and z); groups mirror recursively (origin, rotation). Box UV: copy's `mirror` toggles. Per-face: east/west (or up/down, north/south) faces swap and UVs flip horizontally. rename swaps left/right tokens: left↔right, Left↔Right, LEFT↔RIGHT, _l↔_r, l_↔r_ (whole-token match, e.g. "ear_l"→"ear_r", "left_leg"→"right_leg"); names without tokens get "_mirror". |
 | `auto_uv` | `ids` (default: all cubes) | Box mode: PackBoxUV (listed cubes get new non-overlapping offsets, other cubes stay; fails with INVALID_OP naming the needed texture size when they do not fit). Per-face: reset the listed cubes' face UVs to the Minecraft default UVs. |
-| `set_model` | `name`, `texture_size` ([w,h], integers 1..4096) | Changes the model's name / UV space. |
+| `set_model` | `name`, `texture_size` ([w,h], integers 1..4096), `gui_light` ("side" or "front"; block/item) | Changes the model's name / UV space / GUI light. Result token `gui_light(front)`. |
+| `set_display` | `slot` (req, one of `model.DisplaySlots`), `rotation`, `translation` (each component -80..80), `scale` (each -4..4) — components may be null = keep — or `reset: true` alone | Block/item only (entity → INVALID_OP). A slot not set yet starts from rotation 0, translation 0, scale 1 (not the parent's values). reset removes the slot. Touches no part. Result line `~ display gui rotation(30,225,0) translation(0,0,0) scale(0.625,0.625,0.625)` or `~ display gui reset (the parent model's transform applies)`, once per slot, none when the slot ends as it was. |
 
 Default per-face UVs (Minecraft's default, in 0..16 block units then scaled
 by TexW/16, TexH/16 and clamped to the UV space): with f=from, t=from+size:
@@ -159,7 +177,8 @@ Constraints (checked after the whole batch, by `ops.Validate`; INVALID_OP):
 - all kinds: sizes >= 0, finite numbers, names non-empty (<= 64 chars), no
   cycles; texture_size within 1..4096.
 - entity: cube rotation must be [0,0,0] ("entity cubes can't rotate; rotate
-  a group instead"); per-face edits are rejected (box UV).
+  a group instead"); per-face edits are rejected (box UV); `shade` and
+  `light_emission` are rejected when the op is read.
 - block/item: cube rotation on at most one axis, angle in {-45,-22.5,0,22.5,45};
   group rotation must be 0 (groups are folders only); inflate 0; every cube
   within -16..32 on all axes (from and from+size); mirror/uv_offset rejected.
@@ -168,8 +187,10 @@ Constraints (checked after the whole batch, by `ops.Validate`; INVALID_OP):
 Result lines (Result.Lines), numbers formatted compactly (integers without
 decimals, otherwise up to 4 decimals, trailing zeros trimmed):
 - `+ g4 head pivot(0,24,0) in g1` / `+ c13 ear_l 2x3x1 at(-3,32,-1) in g1 uv(0,14)`
-  (`in root` for top level; `uv(..)` only in box mode; add ` rot(x,y,z)` if non-zero)
+  (`in root` for top level; `uv(..)` only in box mode; add ` rot(x,y,z)` if non-zero,
+  and ` shade(false)`, ` light_emission(n)` when set)
 - `~ c1 skull size(8,8,7) from(-4,24,-4)` — changed fields only, new values
+  (`shade(true|false)` and `light_emission(n)` come after `visible(..)`)
 - `~ c3 torso parent g1` for reparent
 - `- c5 tail` / `- g2 head (+3 children)` / `- t2 overlay`
 - warnings as `! ...`
@@ -186,16 +207,35 @@ the image. Colors: "#rrggbb", "#rrggbbaa", "#rgb", "transparent", or a
 palette name of that texture. Pixel writes **replace** the pixel (no alpha
 blending).
 
+Gradients (`rect`, `paint_face`): `color` may be a list of 2..16 colors
+(one color stays a string; a 1-item or 17+-item list, an empty list, and
+`angle` with a single color are INVALID_OP). `angle` (any number of
+degrees, CSS convention: 0 = toward the top, 90 = toward the right, 180 =
+toward the bottom, default 180) gives the direction, computed in pixel space:
+d = (sin θ, −cos θ) with image y down (exact at multiples of 90°); over a
+w×h area the corner pixels' projections on d give m0..m1, and pixel (i, j)
+gets t = (i·dx + j·dy − m0)/(m1 − m0) (t = 0 when m1 = m0). With n colors,
+s = t·(n−1), k = min(⌊s⌋, n−2), f = s − k: colors k and k+1 are mixed by f,
+alpha a = a0 + (a1−a0)·f, each channel (c0·a0 + (c1·a1 − c0·a0)·f)/a
+rounded (plain c0 + (c1−c0)·f when a0 = a1; a that rounds to 0 =
+transparent). So the first and last corner pixels along d get the first and
+last color exactly, and a gradient to `transparent` keeps its color. `rect`
+spans the whole rectangle (also where clipped; outlines take the color of
+their pixels), counted in the image. `paint_face` spans each face's
+rectangle in the face's own frame (the shading frame: world up = top;
+up/down faces use their own top edge), and shading, noise and border apply
+on top. `line` and `flood_fill` take one color (a list is INVALID_OP).
+
 | op | fields | notes |
 |---|---|---|
 | `create` | `name` (req, resource name), `width`/`height` (default model TexW/TexH; 1..4096), `fill` (default transparent), `path` (workspace-relative; default Env.TexturePath), `as` | INVALID_OP if another texture of the model has the path, or the file already exists (Env.Exists). Per-face models: every enabled face with texture "" gets the new texture. Line: `+ t2 overlay 64x64 at <path>`. |
 | `resize` | `width`, `height`, `mode` ("canvas" default: keep pixels at top-left, crop/extend with transparent; "scale": nearest neighbour), `texture_size` (bool; default true in canvas mode when the texture's old size equals the model UV space, false in scale mode) | When texture_size is true the model's TexW/TexH become the new size. |
 | `palette` | `set` ({name: color}), `remove` ([names]) | Names `^[a-z][a-z0-9_]*$`, <= 32 chars. |
 | `pixels` | either `points` [[x,y,color], ...] or `x`,`y`,`rows` (strings) + `key` ({char: color}) | In rows, `.` = leave unchanged; every other char must be in key. Same grid format as read_region output. |
-| `rect` | `x`,`y`,`w`,`h`,`color`, `fill` (default true; false = 1 px outline) | |
+| `rect` | `x`,`y`,`w`,`h`,`color` (one color, or a gradient list), `angle` (gradients only; default 180), `fill` (default true; false = 1 px outline) | Gradients: see above. |
 | `line` | `x1`,`y1`,`x2`,`y2`,`color` | Bresenham, 1 px. |
 | `flood_fill` | `x`,`y`,`color`, `tolerance` (0..255 max channel difference, default 0), `contiguous` (default true; false = all matching pixels) | 4-connected. |
-| `paint_face` | `cube` (req), `faces` ("all" default, or array of directions), `color` (req, base), `shading` ("flat", "gradient", "bevel", "face"; default "flat"), `noise` (0..1, default 0), `border` (color string, or {"color":c,"width":n}; default none), `seed` (int; default derived from cube ID and face) | Paints the face's UV rectangle (pixels = UV × image/UV-space scale; normalized; empty rects skipped). gradient: lighter top row → darker bottom row (±12%), using the face's world-up when the UV is flipped vertically; bevel: 1 px lighter top/left, darker bottom/right edge; face: brightness by direction (up +10%, down −25%, east/west −10%, north/south −5%). noise: deterministic per-pixel brightness jitter up to ±noise×20%. border drawn inside the rect. Result.Touched gets the cube ID. Entity models use texture 0. |
+| `paint_face` | `cube` (req), `faces` ("all" default, or array of directions), `color` (req, base; or a gradient list), `angle` (gradients only; default 180), `shading` ("flat", "gradient", "bevel", "face"; default "flat"), `noise` (0..1, default 0), `border` (color string, or {"color":c,"width":n}; default none), `seed` (int; default derived from cube ID and face) | Paints the face's UV rectangle (pixels = UV × image/UV-space scale; normalized; empty rects skipped). gradient: lighter top row → darker bottom row (±12%), using the face's world-up when the UV is flipped vertically; bevel: 1 px lighter top/left, darker bottom/right edge; face: brightness by direction (up +10%, down −25%, east/west −10%, north/south −5%). noise: deterministic per-pixel brightness jitter up to ±noise×20%. border drawn inside the rect. Result.Touched gets the cube ID. Entity models use texture 0. |
 | `read_region` | `x`,`y`,`w`,`h` (w*h <= 4096) | Read-only. Output block (Result.Output) — see below. |
 
 read_region output format (one string):
@@ -306,10 +346,16 @@ Tool input schemas (all fields optional unless noted; use Go structs with
     then one line per part, two spaces of indent per depth, exactly like
     `g1 head  pivot(0,24,0)` and `  c1 skull   8x8x8  at(-4,24,-4)  uv(0,0)`
     (uv only in box mode; append `rot(x,y,z)` when non-zero, `inflate(n)`,
-    `mirror`, `hidden`), then `textures: t1 wolf 64x64, ...`. 200 lines per
-    page. `ids` limits the outline to those subtrees; `depth` limits depth.
+    `mirror`, `shade(false)`, `light_emission(n)`, `hidden`), then
+    `textures: t1 wolf 64x64, ...`, then for block/item models `display:
+    gui rot(30,225,0) move(0,0,0) scale(0.625,0.625,0.625); others from the
+    parent minecraft:block/block` (or `every slot from the parent ...`;
+    `; gui_light front` when set). 200 lines per page. `ids` limits the
+    outline to those subtrees; `depth` limits depth.
   - element: one compact JSON object per line for each id (fields of
-    model.Doc; `fields` filters; `to` is accepted as a computed field).
+    model.Doc; `fields` filters; `to` is accepted as a computed field, and
+    block/item cubes get the computed fields `shade` and `light_emission`,
+    shown by default after `visible`).
   - selection: `[id] human selection: c3 torso, g2 body` then outline lines
     for them; or `nothing is selected in the editor`.
   - textures: one line per texture with size, path and palette.
@@ -320,20 +366,41 @@ Tool input schemas (all fields optional unless noted; use Go structs with
   `[id] ok (rev 12): 3 ops` + Result.Lines + `$alias = c13` lines.
 - `texture`: `texture`, `ops` (req), `label`, `model`. Result: summary
   lines + read_region outputs. Read-only calls do not need the lock.
-- `render`: `view`, `yaw`, `pitch`, `size` (<=256), `highlight` (ids),
-  `show` (model|texture|uv), `texture`, `model`. Result: an image content
-  (PNG) plus a text line `[id] rendered <view> <size>px (<show>)`.
-- `help`: `topic`. Topics: `workflow`, `coords`, `kinds`, `model`, `query`,
-  `edit`, `edit.ops`, `texture`, `texture.ops`, `render`, `uv`, `lock`,
-  `errors`, `export`, `export.json`, `export.java`, `editor`. Unknown/empty →
-  the index with one line per topic. Texts must be complete and accurate
-  for this contract (they are the only documentation Claude gets), concise.
+- `render`: `view` (the seven views or `sheet`), `yaw`, `pitch`, `size`
+  (16..768, default 512; `sheet` 64..768, default 768), `highlight` (ids),
+  `show` (model|texture|uv), `texture`, `model`. `sheet` draws four views
+  in a 2x2 grid of square cells (2 px lines between them), each labeled in
+  its top-left corner: `iso`, `iso back` (yaw 225, pitch 30), `front`, and
+  `top` (block/item) or `right` (entity); every cell is exactly the single
+  view at the cell size (`render.SheetViews`). yaw/pitch override the view;
+  show uv ignores it. Cubes with shade false are drawn without face
+  shading. Result: an image content (PNG) plus a text line
+  `[id] rendered <view> <size>px (<show>)`, where the sheet's view reads
+  `sheet (iso, iso back, front, top)`. A successful render with a 3D view
+  (not show uv) tells the editors its camera:
+  `Document.Rendered(actor, core.RenderView{View, Yaw, Pitch})` →
+  `EventRender`, with the angles from `render.Camera` (the sheet: its first
+  view, iso). It changes nothing (no revision, no history).
+- `help`: `topic`. Topics: `workflow`, `quality`, `coords`, `kinds`,
+  `model`, `query`, `edit`, `edit.ops`, `display`, `texture`, `texture.ops`,
+  `render`, `uv`, `lock`, `errors`, `export`, `export.json`, `export.java`,
+  `editor`. `display` explains the slots, the order the game applies a
+  transform in, mirrored left hands, the parent's values for unset slots
+  (minecraft:block/block's) and Minecraft's item/generated and
+  item/handheld values for comparison.
+  Unknown/empty → the index with one line per topic. Texts must be complete
+  and accurate for this contract (they are the only documentation Claude
+  gets), concise. `workflow` builds in steps (block out → render sheet →
+  silhouette details → textures → render and fix → save/export) and must not
+  tell Claude to minimize calls; `quality` gives the shape, texture and
+  checking guidance (written for Tsumiki, not copied from other tools).
 
 Instructions (server-level, <= 600 chars): Tsumiki is a Minecraft Java
 model editor shared live with a human in a browser; start with `model`
-list/select or new; read `help` topic `workflow` once; units are pixels
-(16 = 1 block), Y up, front faces north (-Z); use short IDs; label edits
-(shown to the human); save when done.
+list/select or new; read `help` topics `workflow` and `quality` once;
+check the work with `render` (view `sheet`) after every step; units are
+pixels (16 = 1 block), Y up, front faces north (-Z); use short IDs; label
+edits (shown to the human); save when done.
 
 ## 8. Workspace and files (`internal/workspace`)
 
@@ -417,7 +484,8 @@ Minecraft 1.21.x block/item model JSON:
 - `{"parent": <model Extra "parent" if set, else "minecraft:block/block">,
   "textures": {"0": "<modid>:block/<name>", ..., "particle": <first>},
   "elements": [...], "display": <model Extra "display" if set>}`; also
-  `ambientocclusion` if set in Extra. No `texture_size`. Optional
+  `ambientocclusion` if set in Extra and `"gui_light": "front"` when
+  `m.FrontGUILight()`. No `texture_size`. Optional
   `"credit": "Made with Tsumiki"`.
 - Texture reference: path under `<assets_dir>/<modid>/textures/` →
   `<modid>:<rest without .png>`; otherwise INVALID_OP.
@@ -442,7 +510,7 @@ Exactly as typed in `web/src/lib/types.ts` (read it). JSON text frames.
 Client → server: hello, list, op (edit / texture), undo, redo, lock
 (acquire|release|take), select, save, export, touch, resync, create.
 Server → client: snapshot, update, tex, tex_full, lock, saved, selection,
-ack, models, error, closed.
+render, ack, models, error, closed.
 - hello: Manager.Get → error message (`{"t":"error","code":"NOT_FOUND"}`)
   or Subscribe + AddViewer + snapshot (textures base64 PNG; config
   {claude_lock_seconds, human_lock_seconds, modid}). Rebinding with a second
@@ -453,6 +521,8 @@ ack, models, error, closed.
   label, touched, doc, history, saved), followed by one `tex` per patch
   (rgba base64) and one `tex_full` per full texture (png base64), same rev.
 - lock events → `lock` with Owner cleared and expires_in computed.
+- render events (Claude's render tool) → `render` {view ("" for explicit
+  angles), yaw, pitch} (degrees, as the render tool counts them).
 - create → Manager.Create(kind + "/" + name) → ack result.model.
 - export → Document.ExportJSON → ack result.written/skipped.
 - Each client has a send queue (e.g. 256 messages); when it overflows the
@@ -537,22 +607,88 @@ that picks the table with `lang` imported from `../lib/i18n`.
 
 Layout (doc/images/editor-layout.png, Blockbench-like):
 ```
-┌ top bar: model id · menu (save, export JSON) · mode: edit | paint · tools · undo/redo ┐
+┌ top bar: model id · menu (save, export JSON) · mode: edit | paint | display · tools · undo/redo ┐
 ├ lock band: "Claude が編集中：<label>" [強制解除…] | "あなたが編集中 (あと N 秒)" | "空き"   ┤
 ├ outliner (left, ~240px) │ 3D viewport (center) │ properties (right top, ~320px)       ┤
 │                         │                      │ UV / texture panel (right bottom)    │
 └ status bar: 選択中：c3 torso · ロック：Claude · 保存済み            [Claude に渡す]        ┘
 ```
+- Display tab (mode `display`, 見え方; block and item models only, the
+  button is disabled for entities): the right column shows
+  `components/DisplayPanel.svelte` instead of properties and the UV panel:
+  the nine slots (`editor.displaySlot`, default thirdperson_righthand; a
+  dot marks slots the model sets), rotation / translation / scale of the
+  selected slot as the game uses it (`lib/display.ts` `resolveDisplay`:
+  the model's slot, else for a left hand the model's right hand, else the
+  parent's — minecraft:block/block, item/generated and item/handheld are
+  known; other minecraft: block and item models count as block/block and
+  item/generated; other parents are unknown and unset slots show the
+  identity), where the values come from, "Remove" (reset), "Copy the right
+  hand" on left hands, the GUI light (set_model gui_light) on the
+  inventory slot, and presets (block/block, item/generated, item/handheld
+  written into every slot but on_shelf). Editing one number writes the
+  whole slot (set_display with all three vectors), so values shown from the
+  parent become the model's. The 3D view (`viewport/displayscene.ts`)
+  draws the model where the game does for the slot — centered on (8,8,8),
+  scaled, turned (Rx·Ry·Rz), moved, left hands mirrored, then placed by the
+  slot's renderer chain (player arm in the item pose, first-person hand at
+  (±0.56, -0.52, -0.72) blocks with a 70° camera kept 16:9 wide, head at
+  0.625, item frame at 0.5 turned 180°, dropped item at the middle of its
+  bobbing, inventory slot from the south; the shelf is approximate) — among
+  plain stand-ins (no game textures), with a camera per slot; the inventory
+  and first person cameras are fixed, the others orbit. No picking,
+  selection outlines, gizmo or following there; leaving the tab restores
+  the previous camera.
 - Lock band always visible; colors: claude = --claude-bg, human =
   --human-bg, free = --free-bg. While Claude holds the lock, every editing
   control is disabled (`editor.canEdit` false) but selection and camera
   work. Force dialog text: `lock.forceMessage`, default button Cancel.
 - Claude's recent changes: `editor.highlights` / `editor.isHighlighted(id)`
   (outliner rows tinted, viewport outlines in --highlight color).
+- "Follow Claude" (`editor.follow`, on by default, kept in localStorage
+  `tsumiki.followClaude`): Claude's changes move the 3D view's camera
+  (`web/src/viewport/follow.ts`; from the `update` and `tex` messages as
+  they are), and its renders turn it (below). The editor passes
+  Claude's updates (touched IDs, the document before) and the `tex`
+  patches of the same revision to the viewport (`editor.onClaudeChange`);
+  the viewport collects them for 120 ms and targets the drawn parts
+  touched (a group with its cubes), the places of deleted cubes and the
+  faces under the painted pixels. The camera stays when the target is on
+  screen and not tiny; otherwise it shows the whole model from the same
+  direction, or, when the target would be tiny there, centers on it
+  (zooming in no closer than half the whole-model zoom). Painted faces
+  facing away, and changed parts hidden behind other parts (rays from the
+  camera), turn it toward them. Moves glide for 450 ms (they jump with
+  `prefers-reduced-motion`). Moving the camera by hand (drag, wheel,
+  camera keys) while Claude holds the lock sets `editor.followPaused`; the
+  pause ends with Claude's lock or "Resume following", which shows
+  Claude's latest change (ViewCommand `follow`, also sent when the switch
+  is turned on). The switch and "Resume following" are in the lock band
+  while Claude holds the lock (the switch is icon-only when the band is
+  760 px or narrower).
+  Claude's renders (`render` message → `editor.onClaudeChange` kind
+  `render`): while Claude holds the lock, the camera turns to the render's
+  yaw and pitch (`follow.ts` `renderDirection`; pitch kept within ±89.99°
+  so the top of the screen matches the render's, e.g. north for the top
+  view) and frames the whole drawn model (`planRender`, like
+  `CameraRig.frame`), in the projection in use; it glides like the moves
+  to changes and obeys the same switch and pause. Changes still collected
+  when a render arrives do not move the camera (the render came after
+  them). "Resume following" and switching on show what Claude did last: its
+  latest change or render.
 - Edit tools: move (V), resize (S), rotate (R), pivot (P); Space swaps to
   the previous tool. Paint tools: pen (B), eraser (E), shape U (cycles line
-  ↔ rect), fill (F, Tsumiki's own), eyedropper (K, Tsumiki's own; holding
-  Alt while painting picks colors temporarily).
+  ↔ rect), fill (F, Tsumiki's own), gradient (no key, like Blockbench),
+  eyedropper (K, Tsumiki's own; holding Alt while painting picks colors
+  temporarily). Gradient: the pixels a fill from the start pixel would
+  cover (tolerance 0, 4-connected) get a smooth gradient (the server's
+  mixing) from the primary color at the start pixel to the secondary color
+  at the end pixel (right button: reversed), projected on the drag and
+  clamped (before the start = start color, past the end = end color); Shift
+  = 45° steps; redrawn on every move, committed on release, Esc cancels; a
+  release without moving changes nothing. It is sent as one `pixels` op with
+  the changed pixels (label "{tex} にグラデーションを描画" / "Gradient on
+  {tex}").
 - Shortcuts (Ctrl = Cmd on macOS, Delete = Backspace on macOS): undo
   Ctrl+Z, redo Ctrl+Y and Ctrl+Shift+Z, copy/cut/paste Ctrl+C/X/V (parts),
   duplicate Ctrl+D, delete Delete, rename F2, select all Ctrl+A, invert

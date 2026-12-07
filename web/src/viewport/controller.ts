@@ -10,16 +10,27 @@
 //     (editor.acquireLock), previews locally (preview.ts; editor.doc is never
 //     changed), and sends ONE `set` batch when it ends; Escape cancels;
 //   - paint mode: pressing on a textured face paints through lib/paint.ts
-//     (painting wins over orbiting there); elsewhere the drag orbits.
+//     (painting wins over orbiting there); elsewhere the drag orbits;
+//   - "Follow Claude": Claude's changes move the camera, and its renders
+//     turn the camera to their angles (follow.ts plans the view, the move is
+//     animated). Moving the camera yourself while Claude holds the lock
+//     pauses following (editor.pauseFollow);
+//   - the display tab (block and item models): the model is drawn where the
+//     game draws it in the chosen display slot, among stand-ins, with that
+//     slot's camera (displayscene.ts); nothing is picked or edited there, and
+//     following waits until the tab is left.
 //
 // The scene is drawn on demand: a frame is requested whenever something
-// changes, and frames keep coming only while Claude's highlights fade.
+// changes, and frames keep coming only while Claude's highlights fade or
+// the camera moves to Claude's changes.
 
 import * as THREE from 'three';
 import { editor, HIGHLIGHT_MS } from '../lib/editor.svelte';
 import { brushOffset, paintBegin, paintCancel, paintEnd, paintMove, painting, type PixelPos } from '../lib/paint';
-import type { Doc, ViewCommand } from '../lib/types';
-import { CameraRig } from './camera';
+import type { ClaudeChange, DisplaySlot, Doc, ViewCommand } from '../lib/types';
+import { resolveDisplay } from '../lib/display';
+import { CameraRig, FOV } from './camera';
+import { DisplayScene, firstPersonFov, slotMatrix, slotView } from './displayscene';
 import {
   allowedAxes,
   clampMoveDelta,
@@ -36,6 +47,7 @@ import {
   type EditKind,
   type SetOp,
 } from './editops';
+import { changeFocus, cubeWorldCenter, easeInOut, fitHalf, goneCorners, modelSphere, planFollow, planRender, renderDirection, tweenView, type CamView, type Changes, type Focus } from './follow';
 import { Gizmo, GIZMO_PX, type Handle, type Placement } from './gizmo';
 import { COLORS, Materials } from './materials';
 import { angleStep, axisParam, DEG, faceRectPixels, gimbalAxes, moveStep, perpendicular, presetDirection, ringAngle, snap, uvToPixel, worldPerPixel } from './math';
@@ -48,6 +60,17 @@ import type { Vec3 } from '../lib/types';
 
 /** A pointer that moved less than this many pixels between down and up made a click. */
 const CLICK_SLOP = 4;
+
+/** Claude's changes are collected this long before the camera moves (an update's texture patches arrive just after it). */
+const FOLLOW_WAIT_MS = 120;
+
+/** How long the camera takes to move to Claude's changes. */
+const FOLLOW_MOVE_MS = 450;
+
+/** The user asked the system for less motion: camera moves jump instead. */
+function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 /** A gizmo drag in progress. */
 interface Drag {
@@ -111,6 +134,17 @@ export class ViewportController {
   private painting = false;
   private hover = '';
   private refusalKey = '';
+  /** Claude's changes waiting for the camera (see FOLLOW_WAIT_MS). */
+  private pending: Changes | null = null;
+  private pendingTimer = 0;
+  /** What Claude did last (shown again when following resumes): where it changed something, or the direction of its render. */
+  private last: { focus: Focus } | { render: Vec3 } | null = null;
+  /** The camera gliding to Claude's changes. */
+  private glide: { from: CamView; to: CamView; start: number } | null = null;
+  /** The display tab's stand-ins (displayscene.ts). */
+  private readonly displayScene = new DisplayScene();
+  /** The display tab is shown: its slot, and the camera of the other tabs to come back to. */
+  private shown: { slot: DisplaySlot; saved: { view: CamView; ortho: boolean } } | null = null;
   private readonly cleanup: (() => void)[] = [];
 
   constructor(
@@ -138,12 +172,16 @@ export class ViewportController {
     this.listen<PointerEvent>(window, 'pointerup', (e) => this.onPointerUp(e), true);
     this.listen<PointerEvent>(canvas, 'pointercancel', (e) => this.onPointerUp(e));
     this.listen<PointerEvent>(canvas, 'lostpointercapture', (e) => this.onLostCapture(e));
+    // Before OrbitControls zooms (capture on the host).
+    this.listen<WheelEvent>(host, 'wheel', (e) => this.onWheel(e), true);
     this.listen(canvas, 'webglcontextlost', () => this.events.contextLost(true));
     this.listen(canvas, 'webglcontextrestored', () => {
       this.events.contextLost(false);
       this.requestRender();
     });
     this.cleanup.push(editor.onViewCommand((c) => this.onViewCommand(c)));
+    this.cleanup.push(editor.onClaudeChange((c) => this.onClaudeChange(c)));
+    this.cleanup.push(() => clearTimeout(this.pendingTimer));
   }
 
   private listen<E extends Event>(target: EventTarget, type: string, fn: (e: E) => void, capture = false): void {
@@ -164,10 +202,12 @@ export class ViewportController {
   }
 
   private viewState(): ViewState {
+    // The display tab shows the model as the game does: no selection outlines.
+    const display = editor.mode === 'display';
     return {
       display: editor.display,
       mode: editor.mode,
-      selection: editor.selection,
+      selection: display ? [] : editor.selection,
       isolated: editor.isolated,
       pixelGrid: editor.mode === 'paint' && editor.showGrid,
       hover: editor.mode === 'edit' ? this.hover : '',
@@ -189,6 +229,7 @@ export class ViewportController {
       this.framedDoc = doc.id;
       this.frameInitial();
     }
+    this.syncDisplay(doc);
     if (this.drag && !editor.canEdit) this.cancelDrag(false);
     if (this.painting && editor.mode !== 'paint') this.stopPainting(true);
     if (editor.mode !== 'paint') this.view.setCursor(null, null);
@@ -227,10 +268,17 @@ export class ViewportController {
     this.frame = 0;
     if (this.disposed) return;
     if (Math.min(window.devicePixelRatio || 1, 2) !== this.dpr) this.resize();
-    const fading = this.view.updateHighlights(performance.now(), editor.highlights, HIGHLIGHT_MS);
+    const now = performance.now();
+    // Time-based, so a page that was hidden (no frames) lands at the end at once.
+    if (this.glide) {
+      const t = Math.min(1, (now - this.glide.start) / FOLLOW_MOVE_MS);
+      this.rig.setView(tweenView(this.glide.from, this.glide.to, easeInOut(t)));
+      if (t >= 1) this.glide = null;
+    }
+    const fading = this.view.updateHighlights(now, editor.highlights, HIGHLIGHT_MS);
     this.placeGizmo();
     this.renderer.render(this.scene, this.rig.camera);
-    if (fading) this.requestRender();
+    if (fading || this.glide) this.requestRender();
   }
 
   /** Follows the size of the host element and the device pixel ratio (browser zoom, moving to another screen). */
@@ -245,32 +293,167 @@ export class ViewportController {
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.rig.setSize(w, h);
+    // The first-person view keeps the width the game shows.
+    if (this.shown && slotView(this.shown.slot).firstPerson) this.rig.setFov(firstPersonFov(w / h));
     this.requestRender();
   }
 
   // ---- camera ------------------------------------------------------------------
 
   private onViewCommand(c: ViewCommand): void {
+    // The display tab: the game's fixed views stay; elsewhere only the camera presets work.
+    if (this.shown && c.type !== 'follow' && (this.rig.locked || c.type === 'focus_selection')) return;
     switch (c.type) {
       case 'preset':
+        this.onUserCamera();
         if (c.preset === 'initial') this.frameInitial();
         else this.rig.turn(presetDirection(c.preset));
         break;
       case 'toggle_projection':
+        this.finishGlide();
         this.rig.toggleProjection();
         break;
       case 'focus_selection': {
+        this.onUserCamera();
         const doc = this.view.current;
         const box = doc ? this.view.bounds(cubesOf(doc, editor.selection)) : null;
         if (box) this.rig.frame(box);
+        break;
+      }
+      case 'follow': {
+        // Switched on or resumed: show what Claude did last while it still works.
+        const last = this.last;
+        if (last && editor.lock.holder === 'claude') {
+          if ('focus' in last) this.showFocus(last.focus);
+          else this.showRender(last.render);
+        }
         break;
       }
     }
     this.requestRender();
   }
 
+  // ---- following Claude (follow.ts) --------------------------------------------
+
+  /** Collects Claude's changes; the camera moves once their texture patches are in. A render turns the camera at once. */
+  private onClaudeChange(c: ClaudeChange): void {
+    if (c.kind === 'render') {
+      this.onClaudeRender(renderDirection(c.yaw, c.pitch));
+      return;
+    }
+    const p = (this.pending ??= { touched: [], gone: [], painted: [] });
+    if (c.kind === 'update') {
+      p.touched.push(...c.touched);
+      if (c.before) p.gone.push(...goneCorners(c.before, c.after, editor.isolated));
+    } else {
+      p.painted.push(c.rect);
+    }
+    if (!this.pendingTimer) this.pendingTimer = window.setTimeout(() => this.followChanges(), FOLLOW_WAIT_MS);
+  }
+
+  /** Moves the camera to the changes collected (move false: only remembers where they are). */
+  private followChanges(move = true): void {
+    this.pendingTimer = 0;
+    const p = this.pending;
+    this.pending = null;
+    const doc = editor.doc;
+    if (!p || !doc || this.disposed) return;
+    const focus = changeFocus(doc, p, editor.isolated);
+    if (!focus) return;
+    this.last = { focus };
+    if (move && editor.follow && !editor.followPaused) this.showFocus(focus);
+  }
+
+  /**
+   * Claude looked at the model (the render tool): the camera turns to the
+   * render's direction. Only while Claude holds the lock, like the rest of
+   * following (Claude may render while the human is editing). Changes still
+   * waiting for the camera stay where they are: the render came after them.
+   */
+  private onClaudeRender(dir: Vec3): void {
+    if (this.pendingTimer) {
+      clearTimeout(this.pendingTimer);
+      this.followChanges(false);
+    }
+    this.last = { render: dir };
+    if (editor.follow && !editor.followPaused && editor.lock.holder === 'claude') this.showRender(dir);
+  }
+
+  /** Moves the camera (as little as follow.ts allows) to show a focus, unless the human is using the view (or the display tab shows a slot). */
+  private showFocus(focus: Focus): void {
+    const doc = editor.doc;
+    if (!doc || this.drag || this.painting || this.press || this.shown) return;
+    const from = this.rig.view();
+    const to = planFollow(from, this.rig.lens(), focus, modelSphere(doc, editor.isolated), this.hidden(focus, doc));
+    if (to) this.glideTo(from, to);
+  }
+
+  /** Turns the camera to a render's direction and shows the whole model (follow.ts planRender), unless the human is using the view (or the display tab shows a slot). */
+  private showRender(dir: Vec3): void {
+    const doc = editor.doc;
+    if (!doc || this.drag || this.painting || this.press || this.shown) return;
+    const from = this.rig.view();
+    const to = planRender(from, this.rig.lens(), dir, modelSphere(doc, editor.isolated));
+    if (to) this.glideTo(from, to);
+  }
+
+  /** Moves the camera from a view to another: a glide of FOLLOW_MOVE_MS, or a jump when the system asks for less motion. */
+  private glideTo(from: CamView, to: CamView): void {
+    if (reducedMotion()) {
+      this.glide = null;
+      this.rig.setView(to);
+    } else {
+      this.glide = { from, to, start: performance.now() };
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Whether every changed cube of a focus is hidden: the ray from the
+   * camera to its center meets another cube first. (Up to 16 cubes are
+   * checked; one visible cube is enough.)
+   */
+  private hidden(focus: Focus, doc: Doc): boolean {
+    if (focus.cubes.length === 0) return false;
+    // The scene may not have been drawn since the update (a hidden page).
+    this.view.root.updateMatrixWorld(true);
+    const changed = new Set(focus.cubes);
+    const cam = this.rig.camera;
+    const forward = cam.getWorldDirection(new THREE.Vector3());
+    let checked = false;
+    for (const id of focus.cubes.slice(0, 16)) {
+      const c = cubeWorldCenter(doc, id);
+      if (!c) continue;
+      checked = true;
+      const target = new THREE.Vector3(c[0], c[1], c[2]);
+      // Orthographic rays are parallel: start them far in front of the cube.
+      const origin = this.rig.orthographic ? target.clone().addScaledVector(forward, -10000) : cam.position.clone();
+      const toTarget = target.clone().sub(origin);
+      const dist = toTarget.length();
+      if (dist < 1e-6) return false;
+      this.raycaster.set(origin, toTarget.divideScalar(dist));
+      const hit = this.view.pick(this.raycaster);
+      if (!hit || changed.has(hit.cube) || hit.point.distanceTo(origin) >= dist - 1e-3) return false;
+    }
+    return checked;
+  }
+
+  /** Puts the camera where a glide in progress was going. */
+  private finishGlide(): void {
+    if (!this.glide) return;
+    this.rig.setView(this.glide.to);
+    this.glide = null;
+  }
+
+  /** The human moves the camera: it stops gliding, and following pauses while Claude holds the lock. */
+  private onUserCamera(): void {
+    this.glide = null;
+    editor.pauseFollow();
+  }
+
   /** The front-right view from above, framing the whole model. */
   private frameInitial(): void {
+    this.glide = null;
     const doc = this.view.current;
     let box = this.view.bounds();
     if (!box) {
@@ -278,6 +461,67 @@ export class ViewportController {
       box = doc?.kind === 'entity' ? new THREE.Box3(new THREE.Vector3(-8, 0, -8), new THREE.Vector3(8, 16, 8)) : new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(16, 16, 16));
     }
     this.rig.frame(box, presetDirection('initial'));
+  }
+
+  // ---- the display tab (displayscene.ts) ----------------------------------------
+
+  /**
+   * Shows the model in the display tab's slot (block and item models): the
+   * model placed where the game draws it, the stand-ins, and the slot's
+   * camera. Leaving the tab puts the scene and the camera back.
+   */
+  private syncDisplay(doc: Doc | null): void {
+    if (editor.mode !== 'display' || !doc || doc.kind === 'entity') {
+      if (this.shown) this.leaveDisplay();
+      return;
+    }
+    const slot = editor.displaySlot;
+    const root = this.view.root;
+    root.matrixAutoUpdate = false;
+    root.matrix.copy(slotMatrix(slot, resolveDisplay(doc).slots[slot].transform));
+    root.matrixWorldNeedsUpdate = true;
+    if (this.shown && this.shown.slot === slot) return;
+    if (!this.shown) {
+      this.shown = { slot, saved: { view: this.rig.view(), ortho: this.rig.orthographic } };
+      this.glide = null;
+      this.stage.setGridVisible(false);
+      this.scene.add(this.displayScene.root);
+    }
+    this.shown.slot = slot;
+    this.displayScene.show(slot);
+    this.applySlotCamera(slot);
+  }
+
+  /** Puts the camera where the slot's view is (the game's own for the inventory and first person). */
+  private applySlotCamera(slot: DisplaySlot): void {
+    const v = slotView(slot);
+    this.rig.setLocked(v.locked);
+    if (v.firstPerson) {
+      this.rig.setOrthographic(false);
+      this.rig.setFov(firstPersonFov(this.width / this.height));
+      this.rig.look(v.dir, new THREE.Vector3(...v.target), Math.hypot(...v.target));
+      return;
+    }
+    this.rig.setFov(FOV);
+    this.rig.setOrthographic(v.ortho);
+    const len = Math.hypot(...v.dir);
+    this.rig.setView({ target: v.target, dir: [v.dir[0] / len, v.dir[1] / len, v.dir[2] / len], half: fitHalf(v.radius, this.rig.lens()) });
+  }
+
+  private leaveDisplay(): void {
+    const s = this.shown;
+    if (!s) return;
+    this.shown = null;
+    const root = this.view.root;
+    root.matrix.identity();
+    root.matrixAutoUpdate = true;
+    root.matrixWorldNeedsUpdate = true;
+    this.scene.remove(this.displayScene.root);
+    this.stage.setGridVisible(true);
+    this.rig.setLocked(false);
+    this.rig.setFov(FOV);
+    this.rig.setOrthographic(s.saved.ortho);
+    this.rig.setView(s.saved.view);
   }
 
   // ---- picking -----------------------------------------------------------------
@@ -315,7 +559,14 @@ export class ViewportController {
     if (e.target !== this.canvas || this.drag || this.painting) return;
     this.aim(e.clientX, e.clientY);
     this.press = null;
+    this.glide = null; // the human takes the camera where it is
 
+    if (this.shown) {
+      // The display tab: the camera only (nothing is picked); the fixed views stay fixed.
+      this.rig.controls.enabled = !this.rig.locked;
+      this.rig.setLeftButton(e.button === 0 && e.shiftKey);
+      return;
+    }
     if (editor.mode === 'edit' && e.button === 0) {
       const handle = this.gizmo.pick(this.raycaster);
       if (handle) {
@@ -359,7 +610,10 @@ export class ViewportController {
       return;
     }
     if (this.press) {
-      if (Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > CLICK_SLOP) this.press.moved = true;
+      if (!this.press.moved && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > CLICK_SLOP) {
+        this.press.moved = true;
+        this.onUserCamera(); // orbiting, panning or zooming (a click only selects)
+      }
       return;
     }
     if (e.buttons !== 0) return;
@@ -368,6 +622,7 @@ export class ViewportController {
 
   /** Hover feedback: gizmo handles and cubes (edit mode), the brush (paint mode). */
   private hoverAt(e: PointerEvent): void {
+    if (this.shown) return;
     this.aim(e.clientX, e.clientY);
     let cursor = '';
     if (editor.mode === 'edit') {
@@ -431,6 +686,11 @@ export class ViewportController {
     const hit = this.view.pick(this.raycaster);
     if (hit) editor.select([hit.cube], p.ctrl ? 'toggle' : p.shift ? 'add' : 'set');
     else if (!p.ctrl && !p.shift && editor.selection.length > 0) editor.select([]);
+  }
+
+  /** The wheel zooms (OrbitControls): the human moves the camera. */
+  private onWheel(e: WheelEvent): void {
+    if (e.target === this.canvas) this.onUserCamera();
   }
 
   private onLostCapture(e: PointerEvent): void {
@@ -687,6 +947,7 @@ export class ViewportController {
     this.view.dispose();
     this.gizmo.dispose();
     this.stage.dispose();
+    this.displayScene.dispose();
     this.materials.dispose();
     this.renderer.dispose();
   }

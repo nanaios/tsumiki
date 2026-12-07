@@ -8,7 +8,7 @@
 // Use them with `editor.sendEdit([...ops], label)`.
 
 import { t } from './i18n';
-import type { AckMessage, Dir, Doc, Kind, LockState, Vec3 } from './types';
+import type { AckMessage, Dir, DisplaySlot, DisplayTransform, Doc, Kind, LockState, Vec3 } from './types';
 
 /**
  * The part of the editor state that code sending edits needs (the `editor`
@@ -148,6 +148,18 @@ export interface SetModelOp {
   op: 'set_model';
   name?: string;
   texture_size?: [number, number];
+  /** Block and item models: the GUI light. */
+  gui_light?: 'side' | 'front';
+}
+
+/** The display transform of one slot (block and item models), or `reset` to remove it. */
+export interface SetDisplayOp {
+  op: 'set_display';
+  slot: DisplaySlot;
+  rotation?: Vec3;
+  translation?: Vec3;
+  scale?: Vec3;
+  reset?: true;
 }
 
 export type EditOp =
@@ -159,7 +171,8 @@ export type EditOp =
   | ReparentOp
   | MirrorCopyOp
   | AutoUVOp
-  | SetModelOp;
+  | SetModelOp
+  | SetDisplayOp;
 
 /** Removes undefined fields (the server rejects unknown fields; undefined would be dropped by JSON anyway). */
 function compact<T extends object>(o: T): T {
@@ -206,6 +219,16 @@ export function autoUVOp(ids?: string[]): AutoUVOp {
 
 export function setModelOp(fields: Omit<SetModelOp, 'op'>): SetModelOp {
   return compact({ op: 'set_model', ...fields });
+}
+
+/** Sets all three values of a display slot. */
+export function setDisplayOp(slot: DisplaySlot, t: DisplayTransform): SetDisplayOp {
+  return { op: 'set_display', slot, rotation: [...t.rotation], translation: [...t.translation], scale: [...t.scale] };
+}
+
+/** Removes a display slot (the parent model's value applies again). */
+export function resetDisplayOp(slot: DisplaySlot): SetDisplayOp {
+  return { op: 'set_display', slot, reset: true };
 }
 
 /** A `set` patch that changes one component of a vector field and keeps the others. */

@@ -10,7 +10,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -202,7 +204,7 @@ func TestHelp(t *testing.T) {
 			t.Errorf("topic %s: %d chars", topic, len(text))
 		}
 	}
-	for _, topic := range []string{"workflow", "coords", "kinds", "model", "query", "edit", "edit.ops", "texture", "texture.ops", "render", "uv", "lock", "errors", "export", "export.json", "export.java", "editor"} {
+	for _, topic := range []string{"workflow", "quality", "coords", "kinds", "model", "query", "edit", "edit.ops", "display", "texture", "texture.ops", "render", "uv", "lock", "errors", "export", "export.json", "export.java", "editor"} {
 		if Help(topic) == index {
 			t.Errorf("contract topic %s is missing", topic)
 		}
@@ -310,8 +312,15 @@ func TestModelLifecycle(t *testing.T) {
 		t.Fatalf("render image: %v", err)
 	}
 	text, _ = callTool(t, cs, "render", map[string]any{"yaw": 30, "pitch": 10, "show": "uv"})
-	mustContain(t, text, "rendered yaw 30 pitch 10 256px (uv)")
+	mustContain(t, text, "rendered yaw 30 pitch 10 512px (uv)")
+	text, res = callTool(t, cs, "render", map[string]any{"view": "sheet", "show": "model", "size": 100})
+	mustContain(t, text, "[entity/wolf] rendered sheet (iso, iso back, front, right) 100px (model)")
+	if p, err := png.Decode(bytes.NewReader(res.Content[1].(*mcp.ImageContent).Data)); err != nil || p.Bounds().Dx() != 100 {
+		t.Fatalf("sheet image: %v", err)
+	}
 	fails(t, cs, "render", map[string]any{"view": "sideways"}, "INVALID_OP")
+	fails(t, cs, "render", map[string]any{"size": 1024}, "INVALID_OP")
+	fails(t, cs, "edit", map[string]any{"ops": []any{map[string]any{"op": "set", "id": "c1", "shade": false}}}, "INVALID_OP")
 
 	out = ok(t, cs, "model", map[string]any{"action": "info"})
 	mustContain(t, out, "parts: 2 groups, 3 cubes", "lock: claude (you, 60 s left)", "saved: no (rev 2)", "recent: rev 2 claude: Paint the torso; rev 1 claude: Build the wolf")
@@ -336,6 +345,76 @@ func TestModelLifecycle(t *testing.T) {
 	mustContain(t, out, "per-face UV", "c1 north (0,0)-(32,32) t1")
 	out = ok(t, cs, "model", map[string]any{"action": "export", "model": "block/stone"})
 	mustContain(t, out, "kept (they already exist): ")
+
+	// Element flags of block cubes: edit result, outline, element and render.
+	out = ok(t, cs, "edit", map[string]any{"model": "block/stone", "ops": []any{
+		map[string]any{"op": "add_cube", "name": "flame", "from": []any{7, 16, 7}, "size": []any{2, 3, 2}, "shade": false, "light_emission": 12},
+		map[string]any{"op": "set", "id": "c1", "light_emission": 3},
+	}})
+	mustContain(t, out, "+ c2 flame 2x3x2 at(7,16,7) in root shade(false) light_emission(12)", "~ c1 block light_emission(3)")
+	out = ok(t, cs, "query", map[string]any{"model": "block/stone"})
+	mustContain(t, out, "light_emission(3)", "at(7,16,7)  shade(false)  light_emission(12)")
+	out = ok(t, cs, "query", map[string]any{"model": "block/stone", "what": "element", "ids": []any{"c1", "c2"}, "fields": []any{"shade", "light_emission"}})
+	mustContain(t, out, `{"id":"c1","shade":true,"light_emission":3}`, `{"id":"c2","shade":false,"light_emission":12}`)
+	text, _ = callTool(t, cs, "render", map[string]any{"model": "block/stone", "view": "sheet", "size": 64})
+	mustContain(t, text, "[block/stone] rendered sheet (iso, iso back, front, top) 64px (texture)")
+	fails(t, cs, "edit", map[string]any{"model": "block/stone", "ops": []any{map[string]any{"op": "set", "id": "c2", "light_emission": 16}}}, "INVALID_OP")
+
+	// Display settings: set_display, gui_light, the outline's display line.
+	out = ok(t, cs, "query", map[string]any{"model": "block/stone"})
+	mustContain(t, out, "display: every slot from the parent minecraft:block/block")
+	out = ok(t, cs, "edit", map[string]any{"model": "block/stone", "ops": []any{
+		map[string]any{"op": "set_display", "slot": "gui", "rotation": []any{30, 45, 0}, "translation": []any{0, 0, 0}, "scale": []any{0.5, 0.5, 0.5}},
+		map[string]any{"op": "set_model", "gui_light": "front"},
+	}})
+	mustContain(t, out, "~ display gui rotation(30,45,0) translation(0,0,0) scale(0.5,0.5,0.5)", "~ model gui_light(front)")
+	out = ok(t, cs, "query", map[string]any{"model": "block/stone"})
+	mustContain(t, out, "display: gui rot(30,45,0) move(0,0,0) scale(0.5,0.5,0.5); others from the parent minecraft:block/block; gui_light front")
+	fails(t, cs, "edit", map[string]any{"ops": []any{map[string]any{"op": "set_display", "slot": "gui", "scale": []any{1, 1, 1}}}}, "INVALID_OP") // entity/wolf
+	if out = ok(t, cs, "query", map[string]any{}); strings.Contains(out, "display:") {
+		t.Fatalf("entity outline with a display line:\n%s", out)
+	}
+}
+
+// The editors turn their camera to what Claude renders (EventRender).
+func TestRenderTellsTheEditors(t *testing.T) {
+	e := newEnv(t)
+	cs := e.connect()
+	ok(t, cs, "model", map[string]any{"action": "new", "model": "entity/wolf"})
+	ok(t, cs, "edit", map[string]any{"ops": wolfOps})
+	d, err := e.mgr.Get("entity/wolf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var got []core.RenderView
+	var actors []core.Actor
+	cancel := d.Subscribe(func(ev core.Event) {
+		if ev.Type == core.EventRender {
+			mu.Lock()
+			got = append(got, ev.Render)
+			actors = append(actors, ev.Actor)
+			mu.Unlock()
+		}
+	})
+	defer cancel()
+	ok(t, cs, "render", map[string]any{"size": 64})
+	ok(t, cs, "render", map[string]any{"view": "top", "size": 64})
+	ok(t, cs, "render", map[string]any{"view": "sheet", "size": 64})
+	ok(t, cs, "render", map[string]any{"view": "front", "yaw": 200, "pitch": -15, "size": 64})
+	ok(t, cs, "render", map[string]any{"show": "uv", "size": 64})            // no 3D view: no event
+	fails(t, cs, "render", map[string]any{"view": "sideways"}, "INVALID_OP") // failed: no event
+	mu.Lock()
+	defer mu.Unlock()
+	want := []core.RenderView{{View: "iso", Yaw: 45, Pitch: 30}, {View: "top", Yaw: 180, Pitch: 90}, {View: "sheet", Yaw: 45, Pitch: 30}, {Yaw: 200, Pitch: -15}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("render events = %+v, want %+v", got, want)
+	}
+	for _, a := range actors {
+		if a.Kind != core.Claude || a.ID == "" {
+			t.Fatalf("render event actor = %+v, want this Claude connection", a)
+		}
+	}
 }
 
 func TestSelectionAndArguments(t *testing.T) {

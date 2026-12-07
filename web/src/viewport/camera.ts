@@ -1,11 +1,13 @@
 // The viewport's cameras: a perspective and an orthographic camera that
 // share one OrbitControls (left drag orbits, right drag pans, the wheel
 // zooms toward the cursor; Shift+left drag zooms, see setLeftButton), the
-// camera presets and the framing of a box.
+// camera presets, the framing of a box, the views of follow.ts, and the
+// fixed cameras of the display tab (setFov, setOrthographic, setLocked).
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Vec3 } from '../lib/types';
+import type { CamView, Lens } from './follow';
 import { distanceForHalfHeight, fitDistance, fitOrthoHalfHeight, halfHeightAt } from './math';
 
 /** Vertical field of view of the perspective camera (degrees). */
@@ -19,6 +21,10 @@ export class CameraRig {
   private aspect = 1;
   /** Half of the orthographic frustum height at zoom 1. */
   private orthoHalf = 32;
+  /** The perspective camera's vertical field of view (FOV, or the game's for the display tab's first person). */
+  private fov = FOV;
+  /** Whether the camera ignores the mouse (setLocked). */
+  locked = false;
 
   constructor(dom: HTMLElement) {
     this.persp.position.set(40, 40, -40);
@@ -113,11 +119,51 @@ export class CameraRig {
   frame(box: THREE.Box3, dir: Vec3 = this.direction()): void {
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const r = Math.max(sphere.radius, 1);
-    const dist = fitDistance(r, FOV, this.aspect);
+    const dist = fitDistance(r, this.fov, this.aspect);
     this.orthoHalf = fitOrthoHalfHeight(r, this.aspect);
     this.ortho.zoom = 1;
     this.updateOrtho();
     this.look(dir, sphere.center, dist);
+  }
+
+  /** The current view (follow.ts): target, direction and the visible half height at the target. */
+  view(): CamView {
+    const t = this.controls.target;
+    return { target: [t.x, t.y, t.z], dir: this.direction(), half: this.halfHeightAt(t) };
+  }
+
+  /** The projection, for follow.ts. */
+  lens(): Lens {
+    return { ortho: this.orthographic, fov: this.fov, aspect: this.aspect };
+  }
+
+  /** Shows a view (see view()): the perspective camera by its distance, the orthographic one by its zoom. */
+  setView(v: CamView): void {
+    const half = Math.max(v.half, 1e-3);
+    this.look(v.dir, new THREE.Vector3(v.target[0], v.target[1], v.target[2]), distanceForHalfHeight(half, this.fov));
+    if (this.orthographic) {
+      this.ortho.zoom = this.orthoHalf / half;
+      this.ortho.updateProjectionMatrix();
+    }
+  }
+
+  /** Sets the perspective camera's vertical field of view in degrees (FOV is the editor's own). */
+  setFov(fov: number): void {
+    if (fov === this.fov) return;
+    this.fov = fov;
+    this.persp.fov = fov;
+    this.persp.updateProjectionMatrix();
+  }
+
+  /** Uses the orthographic (true) or the perspective camera; setView places it afterwards. */
+  setOrthographic(on: boolean): void {
+    if (on !== this.orthographic) this.toggleProjection();
+  }
+
+  /** A locked camera ignores the mouse (the display tab's inventory and first person views are fixed, as in the game). */
+  setLocked(locked: boolean): void {
+    this.locked = locked;
+    this.controls.enabled = !locked;
   }
 
   /** Switches between perspective and orthographic, keeping the view's size at the target. */
@@ -127,11 +173,11 @@ export class CameraRig {
     if (this.orthographic) {
       const h = this.orthoHalf / this.ortho.zoom;
       this.controls.object = this.persp;
-      this.look(dir, target, distanceForHalfHeight(h, FOV));
+      this.look(dir, target, distanceForHalfHeight(h, this.fov));
     } else {
       // Only the active camera follows the controls: measure before switching.
       const dist = this.distance();
-      this.orthoHalf = halfHeightAt(dist, FOV);
+      this.orthoHalf = halfHeightAt(dist, this.fov);
       this.ortho.zoom = 1;
       this.updateOrtho();
       this.controls.object = this.ortho;

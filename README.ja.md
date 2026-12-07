@@ -4,7 +4,7 @@
 
 Tsumiki（積み木）は、Minecraft Java 版の Mod 開発向けのモデルエディタです。Claude が MCP 経由でモデルを作り、直し、テクスチャを塗ります。人間はその様子をブラウザでリアルタイムに見ながら、Blockbench 風のエディタで手直しできます。
 
-> **現状：プレリリース（v0.1.0）です。** 設計した機能はすべて実装してテストし、実際の Claude Code でも使いました。エンティティ、ブロック、アイテムのモデル作り、Claude と人間のロックの受け渡し、保存した `.bbmodel` を Blockbench で開くことを確かめています。書き出した JSON モデルをゲームで読み込めるかと、マーケットプレイスからのプラグインの導入は、まだ確かめていません。問題があれば [Issues](https://github.com/nanaios/tsumiki/issues) で知らせてください。進み具合は [doc/progress.md](doc/progress.md) にあります。
+> **現状：プレリリース（v0.2.0）です。** 設計した機能はすべて実装してテストし、実際の Claude Code でも使いました。エンティティ、ブロック、アイテムのモデル作り、Claude と人間のロックの受け渡し、保存した `.bbmodel` を Blockbench で開くことを確かめています。書き出した JSON モデルをゲームで読み込めるかと、実際の macOS と Linux でのプラグインの動きは、まだ確かめていません（起動役は CI でテストしています）。問題があれば [Issues](https://github.com/nanaios/tsumiki/issues) で知らせてください。進み具合は [doc/progress.md](doc/progress.md) にあります。
 
 ## 機能
 
@@ -17,32 +17,32 @@ Tsumiki（積み木）は、Minecraft Java 版の Mod 開発向けのモデル�
 
 ## インストール
 
-[Releases](https://github.com/nanaios/tsumiki/releases) から自分の OS 用のファイルを落とし、`tsumiki`（Windows では `tsumiki.exe`）を PATH の通ったフォルダに置きます。
+### Claude Code のプラグインで入れる（おすすめ）
+
+Claude Code の中で次の2行を実行します。
+
+```
+/plugin marketplace add nanaios/tsumiki
+/plugin install tsumiki@tsumiki
+```
+
+これだけで使えます。プラグインには MCP サーバーと、Claude にツールの使い方を教えるスキルが入っています。初めて使うとき、プラグインと同じ版の `tsumiki` を [Releases](https://github.com/nanaios/tsumiki/releases) から `~/.tsumiki/bin/` に落とし、リリースの `checksums.txt` で確かめます。Claude がシェルで実行するコマンドからも `tsumiki` が使えるようになります。新しい版は `/plugin marketplace update tsumiki` で入ります。
+
+### プラグインを使わずに入れる
+
+[Releases](https://github.com/nanaios/tsumiki/releases) から自分の OS 用のファイルを落とし、`tsumiki`（Windows では `tsumiki.exe`）を PATH の通ったフォルダに置いて、プロジェクトの `.mcp.json` に次を書きます（ポートも秘密情報も入りません。`tsumiki init --mcp-json` でも書き込めます）。ほかの MCP クライアントも同じコマンドで使えます。
+
+```json
+{ "mcpServers": { "tsumiki": { "command": "tsumiki", "args": ["mcp"] } } }
+```
 
 ソースからビルドするときは Go 1.26 以降と Node.js 22 以降が必要です。`make`（macOS、Linux）か `scripts\build.ps1`（Windows）を実行します。
 
 ## はじめ方
 
-1. Mod のフォルダ（`build.gradle` があるフォルダ）で実行します。
-
-   ```
-   tsumiki init
-   ```
-
-2. Claude Code につなぎます。プラグインを入れるか、
-
-   ```
-   /plugin marketplace add nanaios/tsumiki
-   /plugin install tsumiki@tsumiki
-   ```
-
-   プロジェクトの `.mcp.json` に次を書きます（ポートも秘密情報も入りません）。
-
-   ```json
-   { "mcpServers": { "tsumiki": { "command": "tsumiki", "args": ["mcp"] } } }
-   ```
-
-3. Claude にモデルを頼みます（例：「狼のエンティティモデルを作って」）。Claude がエディタの URL を教えるので、Claude デスクトップアプリの内蔵ブラウザ（ほかのブラウザでも可）で開いて、見ながら手直しします。`tsumiki open` でも URL が分かります。
+1. Mod のフォルダ（`build.gradle` があるフォルダ）で Claude Code を開き、モデルを頼みます（例：「狼のエンティティモデルを作って」）。
+2. 初回は、Claude がそのフォルダを Tsumiki のワークスペースにしてよいか（`tsumiki init`）を尋ねます。自分で実行してもかまいません。
+3. Claude がエディタの URL を教えるので、Claude デスクトップアプリの内蔵ブラウザ（ほかのブラウザでも可）で開いて、見ながら手直しします。`tsumiki open` でも URL が分かります。
 
 詳しい使い方は [doc/usage.md](doc/usage.md) にあります。
 
@@ -50,13 +50,15 @@ Tsumiki（積み木）は、Minecraft Java 版の Mod 開発向けのモデル�
 
 - ワークスペース（Mod のソースフォルダ）1つにつき、Go の小さな常駐プロセスが1つ動きます。このプロセスが MCP、エディタ画面、WebSocket による配信を受け持ち、モデルの正しいデータを持ちます。Claude の編集も人間の編集も1か所を通り、ロックを確かめてから丸ごと適用し、元に戻すための履歴を残します。
 - エディタは Svelte と three.js（WebGL2）で作り、Go のバイナリに埋め込んでいます。
-- Claude Code は `tsumiki mcp` を stdio の MCP サーバーとして起動します。これは中継役で、ワークスペースを見つけ、必要なら常駐プロセスを起動して、トークンを付けてツールの呼び出しを受け渡します。
+- Claude Code は `tsumiki mcp` を stdio の MCP サーバーとして起動します（プラグインでは、その起動役を通して）。これは中継役で、ワークスペースを見つけ、必要なら常駐プロセスを起動して、トークンを付けてツールの呼び出しを受け渡します。
 - 常駐プロセスは `127.0.0.1` でのみ待ち受けます。MCP のトークンは `~/.tsumiki/` に、本人だけが読める形で置きます。
 
 ## 開発
 
 - テスト：`make test`（または `go test ./...` と、`web/` での `npm test`）
 - エディタの開発：ワークスペースで `TSUMIKI_DEV_ORIGINS=http://localhost:5173 tsumiki serve` を動かし、`web/` で `npm run dev` を実行します（ポートが 47300 でなければ `TSUMIKI_PORT` で指定）。
+- プラグインの開発：`claude --plugin-dir plugins/tsumiki` で、このリポジトリのプラグインを読み込めます。`TSUMIKI_BIN` に自分でビルドしたものを指定します。指定しないと、起動役がプラグインの版のリリースを落とします。
+- リリース：版は `plugins/tsumiki/.claude-plugin/plugin.json` にだけ書きます。版を上げて `main` にマージし、タグ `v<版>` を push します。プラグインはちょうどその版のリリースを落とすので、タグとプラグインの版が違うと、リリースのワークフローが止まります。
 - 設計資料は [doc/](doc/) にあります。実装の取り決め（英語）は [doc/contract.md](doc/contract.md) です。
 
 ## ライセンス

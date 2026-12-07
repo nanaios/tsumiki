@@ -533,6 +533,15 @@ func (d *Document) SetSelection(a Actor, ids []string) {
 	d.after()
 }
 
+// Rendered tells the editors that a rendered the model with the camera v
+// (EventRender). It changes nothing.
+func (d *Document) Rendered(a Actor, v RenderView) {
+	d.mu.Lock()
+	d.queueLocked(Event{Type: EventRender, Actor: a, Render: v}, d.mgr.now(), nil, nil)
+	d.mu.Unlock()
+	d.after()
+}
+
 // Selection returns the last human selection.
 func (d *Document) Selection() []string {
 	d.mu.Lock()

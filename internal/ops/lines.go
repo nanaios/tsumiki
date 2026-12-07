@@ -84,6 +84,12 @@ func addedCubeLine(m *model.Model, c *model.Cube) string {
 	if c.Mirror {
 		b.WriteString(" mirror")
 	}
+	if !c.Shade() {
+		b.WriteString(" shade(false)")
+	}
+	if n := c.LightEmission(); n > 0 {
+		b.WriteString(" light_emission(" + strconv.Itoa(n) + ")")
+	}
 	if !c.Visible {
 		b.WriteString(" hidden")
 	}
@@ -116,8 +122,9 @@ func groupChanges(before, after *model.Group, reordered bool, index int) []strin
 
 // cubeChanges lists the changed fields of a cube as line tokens, in the
 // order name, parent, index, size, from, origin, rotation, inflate, mirror,
-// uv_offset, visible, faces. Face changes are only reported for per-face
-// models (box UV faces follow from size, uv_offset and mirror).
+// uv_offset, visible, shade, light_emission, faces. Face changes are only
+// reported for per-face models (box UV faces follow from size, uv_offset and
+// mirror).
 func cubeChanges(m *model.Model, before, after *model.Cube, reordered bool, index int) []string {
 	var t []string
 	if before.Name != after.Name {
@@ -151,6 +158,12 @@ func cubeChanges(m *model.Model, before, after *model.Cube, reordered bool, inde
 	}
 	if before.Visible != after.Visible {
 		t = append(t, "visible("+strconv.FormatBool(after.Visible)+")")
+	}
+	if before.Shade() != after.Shade() {
+		t = append(t, "shade("+strconv.FormatBool(after.Shade())+")")
+	}
+	if before.LightEmission() != after.LightEmission() {
+		t = append(t, "light_emission("+strconv.Itoa(after.LightEmission())+")")
 	}
 	if m.UVMode != model.UVBox {
 		if dirs := changedFaces(before, after); len(dirs) > 0 {
@@ -192,6 +205,13 @@ func modelChanges(before, after *model.Model) []string {
 	}
 	if before.TexW != after.TexW || before.TexH != after.TexH {
 		t = append(t, "texture_size("+strconv.Itoa(after.TexW)+","+strconv.Itoa(after.TexH)+")")
+	}
+	if before.FrontGUILight() != after.FrontGUILight() {
+		light := "side"
+		if after.FrontGUILight() {
+			light = "front"
+		}
+		t = append(t, "gui_light("+light+")")
 	}
 	return t
 }

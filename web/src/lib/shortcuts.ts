@@ -156,7 +156,7 @@ const CAMERA: Partial<Record<Command, CameraPreset>> = {
 };
 
 const EDIT_TOOLS: EditTool[] = ['move', 'resize', 'rotate', 'pivot'];
-const PAINT_TOOLS: PaintTool[] = ['pen', 'eraser', 'fill', 'picker', 'line', 'rect'];
+const PAINT_TOOLS: PaintTool[] = ['pen', 'eraser', 'fill', 'gradient', 'picker', 'line', 'rect'];
 const DISPLAY_ORDER: DisplayMode[] = ['textured', 'solid', 'wireframe'];
 
 /** The letter of a key press, independent of Shift and of non-Latin layouts ("z" for Ctrl+Shift+Z or Cyrillic "я"). */
@@ -187,8 +187,13 @@ export function matchCommand(e: KeyEventLike, mac: boolean, mode: Mode): Command
   if (e.shiftKey) return null;
   const common = COMMON_KEYS[k];
   if (common) return common;
+  // The display tab has no tools.
+  if (mode === 'display') return null;
   return (mode === 'edit' ? EDIT_KEYS[k] : PAINT_KEYS[k]) ?? null;
 }
+
+/** The modes that have tools (the display tab has none). */
+type ToolMode = Exclude<Mode, 'display'>;
 
 const TEXT_INPUT_TYPES = new Set([
   'text',
@@ -236,13 +241,13 @@ export function targetOwnsKey(target: unknown, key: string): boolean {
  * them) and the last shape tool (U). Editor.svelte notes every tool change.
  */
 export class ToolMemory {
-  private cur: Record<Mode, string | null> = { edit: null, paint: null };
-  private prev: Record<Mode, string | null> = { edit: null, paint: null };
+  private cur: Record<ToolMode, string | null> = { edit: null, paint: null };
+  private prev: Record<ToolMode, string | null> = { edit: null, paint: null };
   /** The shape tool U picks when neither shape is active. */
   lastShape: 'line' | 'rect' = 'line';
 
   /** Records that the mode's tool is now `tool`. */
-  note(mode: Mode, tool: string): void {
+  note(mode: ToolMode, tool: string): void {
     if (this.cur[mode] === tool) return;
     this.prev[mode] = this.cur[mode];
     this.cur[mode] = tool;
@@ -250,7 +255,7 @@ export class ToolMemory {
   }
 
   /** The tool Space switches to from `current` (null when there is none). */
-  previous(mode: Mode, current: string): string | null {
+  previous(mode: ToolMode, current: string): string | null {
     this.note(mode, current);
     const p = this.prev[mode];
     return p !== null && p !== current ? p : null;
@@ -336,7 +341,7 @@ export function runCommand(cmd: Command, ctx: ShortcutContext): void {
       if (ed.mode === 'edit') {
         const p = ctx.tools.previous('edit', ed.editTool);
         if (p && (EDIT_TOOLS as string[]).includes(p)) setEditTool(ctx, p as EditTool);
-      } else {
+      } else if (ed.mode === 'paint') {
         const p = ctx.tools.previous('paint', ed.paintTool);
         if (p && (PAINT_TOOLS as string[]).includes(p)) setPaintTool(ctx, p as PaintTool);
       }

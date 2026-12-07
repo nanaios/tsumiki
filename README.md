@@ -4,7 +4,7 @@
 
 Tsumiki (積み木, "building blocks") is a model editor for Minecraft: Java Edition mods. You and Claude edit the same model: Claude works through MCP, and you watch its changes live in a browser and edit the model yourself in a Blockbench-style editor.
 
-> **Status: pre-release (v0.1.0).** Everything in the design is implemented and tested, and it has been used with real Claude Code: entity, block and item models, the lock hand-over between Claude and you, and Blockbench opening the saved `.bbmodel` files. Not checked yet: loading the exported JSON models in the game, and installing the plugin from the marketplace. Please report problems in [Issues](https://github.com/nanaios/tsumiki/issues). Progress: [doc/progress.md](doc/progress.md) (Japanese).
+> **Status: pre-release (v0.2.0).** Everything in the design is implemented and tested, and it has been used with real Claude Code: entity, block and item models, the lock hand-over between Claude and you, and Blockbench opening the saved `.bbmodel` files. Not checked yet: loading the exported JSON models in the game, and the plugin on real macOS and Linux machines (its launcher is tested in CI there). Please report problems in [Issues](https://github.com/nanaios/tsumiki/issues). Progress: [doc/progress.md](doc/progress.md) (Japanese).
 
 ## Features
 
@@ -17,32 +17,32 @@ Tsumiki (積み木, "building blocks") is a model editor for Minecraft: Java Edi
 
 ## Install
 
-Download the archive for your OS from [Releases](https://github.com/nanaios/tsumiki/releases) and put `tsumiki` (`tsumiki.exe` on Windows) on your `PATH`.
+### Claude Code plugin (recommended)
+
+In Claude Code:
+
+```
+/plugin marketplace add nanaios/tsumiki
+/plugin install tsumiki@tsumiki
+```
+
+That is all. The plugin brings the MCP server and a skill that teaches Claude the tools. On first use it downloads the `tsumiki` program of the plugin's version from [Releases](https://github.com/nanaios/tsumiki/releases) into `~/.tsumiki/bin/`, checked against the release's `checksums.txt`, and it puts the `tsumiki` command on the PATH of Claude's shell commands. Get new versions with `/plugin marketplace update tsumiki`.
+
+### Without the plugin
+
+Download the archive for your OS from [Releases](https://github.com/nanaios/tsumiki/releases), put `tsumiki` (`tsumiki.exe` on Windows) on your `PATH`, and add this to the project's `.mcp.json` (no ports or secrets in it; `tsumiki init --mcp-json` writes it). Other MCP clients use the same command.
+
+```json
+{ "mcpServers": { "tsumiki": { "command": "tsumiki", "args": ["mcp"] } } }
+```
 
 To build from source you need Go 1.26+ and Node.js 22+: run `make` (macOS, Linux) or `scripts\build.ps1` (Windows).
 
 ## Quick start
 
-1. In your mod's folder (the one with `build.gradle`):
-
-   ```
-   tsumiki init
-   ```
-
-2. Connect Claude Code. Either install the plugin:
-
-   ```
-   /plugin marketplace add nanaios/tsumiki
-   /plugin install tsumiki@tsumiki
-   ```
-
-   or add this to the project's `.mcp.json` (no ports or secrets in it):
-
-   ```json
-   { "mcpServers": { "tsumiki": { "command": "tsumiki", "args": ["mcp"] } } }
-   ```
-
-3. Ask Claude for a model ("make a wolf entity model"). Claude gives you the editor URL; open it in the Claude desktop app's built-in browser (or any browser) to watch and edit. `tsumiki open` prints the URL too.
+1. Open Claude Code in your mod's folder (the one with `build.gradle`) and ask for a model ("make a wolf entity model").
+2. The first time, Claude asks to make the folder a Tsumiki workspace (`tsumiki init`). You can also run that yourself.
+3. Claude gives you the editor URL; open it in the Claude desktop app's built-in browser (or any browser) to watch and edit. `tsumiki open` prints the URL too.
 
 The manual (Japanese) is [doc/usage.md](doc/usage.md).
 
@@ -50,13 +50,15 @@ The manual (Japanese) is [doc/usage.md](doc/usage.md).
 
 - One small Go process per workspace (a mod's source folder). It serves the MCP endpoint, the web editor and a WebSocket for live updates, and it holds the authoritative model state. Every edit, from Claude or from you, goes through one place that checks the lock, applies the change atomically and records undo history.
 - The editor is Svelte and three.js (WebGL2), embedded in the Go binary.
-- Claude Code starts `tsumiki mcp` as a stdio MCP server. It is a thin relay: it finds the workspace, starts the Go process if needed, and forwards tool calls with a token.
+- Claude Code starts `tsumiki mcp` as a stdio MCP server (with the plugin, through its launcher). It is a thin relay: it finds the workspace, starts the Go process if needed, and forwards tool calls with a token.
 - The Go process listens on `127.0.0.1` only. The MCP token lives in `~/.tsumiki/`, readable only by you.
 
 ## Development
 
 - `make test` (or `go test ./...` and `npm test` in `web/`)
 - Editor development: run `TSUMIKI_DEV_ORIGINS=http://localhost:5173 tsumiki serve` in a workspace, then `npm run dev` in `web/` (set `TSUMIKI_PORT` if the workspace port is not 47300).
+- Plugin development: `claude --plugin-dir plugins/tsumiki` loads the plugin from this repository. Set `TSUMIKI_BIN` to your build, or the launcher downloads the release of the plugin's version.
+- Releases: set the version in `plugins/tsumiki/.claude-plugin/plugin.json` (the only place for it), merge to `main`, then push the tag `v<version>`. The release workflow refuses a tag that differs from the plugin's version, because the plugin downloads exactly that release.
 - Design documents (Japanese) are in [doc/](doc/); the implementation contract (English) is [doc/contract.md](doc/contract.md).
 
 ## License

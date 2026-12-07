@@ -6,7 +6,7 @@
 // doc/contract.md (section 3). In short:
 //
 //   - add_group, add_cube, delete, duplicate, set, reparent, mirror_copy,
-//     auto_uv and set_model, each a JSON object with "op";
+//     auto_uv, set_model and set_display, each a JSON object with "op";
 //   - unknown ops or fields are INVALID_OP (strict, to catch typos);
 //   - IDs are short IDs ("c3") or "$aliases" defined with "as" by an
 //     earlier op of the same batch;
@@ -42,7 +42,7 @@ type Result struct {
 }
 
 // opNames lists the operations (for error messages).
-var opNames = []string{"add_group", "add_cube", "delete", "duplicate", "set", "reparent", "mirror_copy", "auto_uv", "set_model"}
+var opNames = []string{"add_group", "add_cube", "delete", "duplicate", "set", "reparent", "mirror_copy", "auto_uv", "set_model", "set_display"}
 
 // MaxParts is the largest number of groups plus cubes a batch may leave in
 // a model. It keeps a runaway duplicate or mirror_copy from exhausting
@@ -111,6 +111,8 @@ func (b *batch) run(a *args) error {
 		return b.autoUV(a)
 	case "set_model":
 		return b.setModel(a)
+	case "set_display":
+		return b.setDisplay(a)
 	}
 	return model.OpErrf(a.i, model.CodeInvalidOp, "unknown op %q (ops: %s)", a.op, strings.Join(opNames, ", "))
 }
@@ -123,6 +125,7 @@ const (
 	entryDeletion                  // a subtree removed by delete
 	entryTexture                   // a texture removed by delete
 	entryModel                     // set_model
+	entryDisplay                   // set_display (id = the slot)
 	entryWarning                   // a fixed warning text
 	entryNoSpace                   // add_cube found no free box UV space (checked again at the end)
 )
@@ -295,6 +298,8 @@ func (b *batch) finish() (*Result, error) {
 
 	emitted := map[string]bool{}
 	modelDone := false
+	var dispBefore, dispAfter map[string]model.DisplayTransform
+	dispDone := map[string]bool{}
 	for _, e := range b.entries {
 		switch e.kind {
 		case entryPart:
@@ -323,6 +328,17 @@ func (b *batch) finish() (*Result, error) {
 			modelDone = true
 			if t := modelChanges(b.orig, m); len(t) > 0 {
 				res.Lines = append(res.Lines, "~ model "+strings.Join(t, " "))
+			}
+		case entryDisplay:
+			if dispDone[e.id] {
+				continue
+			}
+			dispDone[e.id] = true
+			if dispBefore == nil {
+				dispBefore, dispAfter = b.orig.Display(), m.Display()
+			}
+			if line := displayLine(dispBefore, dispAfter, e.id); line != "" {
+				res.Lines = append(res.Lines, line)
 			}
 		case entryWarning:
 			res.Lines = append(res.Lines, "! "+e.text)

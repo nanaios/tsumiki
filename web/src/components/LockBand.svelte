@@ -1,8 +1,11 @@
 <script lang="ts">
   // The lock band under the top bar, always visible: who may edit the model
-  // now. Claude: its current label and "Take over…" (opens the force
-  // dialog). You: the seconds until the lock is released when idle, and
-  // Claude's request for the lock. Free: either side can edit.
+  // now. Claude: its current label, the "Follow Claude" switch (the camera
+  // moves to Claude's changes and turns to the angles of its renders;
+  // "Resume following" while paused) and "Take
+  // over…" (opens the force dialog). You: the seconds until the lock is
+  // released when idle, and Claude's request for the lock. Free: either
+  // side can edit.
   import { editor } from '../lib/editor.svelte';
   import { t } from '../lib/i18n';
   import { useActions } from './actions';
@@ -23,9 +26,23 @@
   {:else if shown === 'claude'}
     <Icon name="lock" />
     <strong class="label">{editor.lock.label ? t('lock.claudeWith', { label: editor.lock.label }) : t('lock.claude')}</strong>
-    <span class="dim">{t('lock.readOnly')}</span>
+    <span class="dim notice" title={t('lock.readOnly')}>{t('lock.readOnly')}</span>
     {#if left > 0}<span class="dim">· {t('lock.secondsLeft', { n: left })}</span>{/if}
     <span class="grow"></span>
+    {#if editor.follow && editor.followPaused}
+      <button type="button" class="follow" title={t('follow.resumeHint')} onclick={() => editor.resumeFollow()}
+        ><Icon name="camera" /><span>{t('follow.resume')}</span></button
+      >
+    {:else}
+      <button
+        type="button"
+        class="follow"
+        aria-pressed={editor.follow}
+        aria-label={t('follow.button')}
+        title={t('follow.hint')}
+        onclick={() => editor.setFollow(!editor.follow)}><Icon name="camera" /><span class="follow-text">{t('follow.button')}</span></button
+      >
+    {/if}
     <button type="button" title={t('lock.forceHint')} onclick={() => actions.forceTake()}>{t('lock.forceButton')}</button>
   {:else if shown === 'human'}
     <Icon name="lock" />
@@ -55,6 +72,7 @@
     background: var(--free-bg);
     white-space: nowrap;
     overflow: hidden;
+    container: lockband / inline-size;
   }
   .band.claude {
     background: var(--claude-bg);
@@ -73,6 +91,8 @@
   .label {
     overflow: hidden;
     text-overflow: ellipsis;
+    /* Claude's label shrinks only once the notice below has given way. */
+    flex-shrink: 0.001;
   }
   .grow {
     flex: 1;
@@ -87,5 +107,27 @@
   }
   button {
     flex: none;
+  }
+  /* The read-only notice gives way first (the full text stays in its tooltip). */
+  .notice {
+    min-width: 0;
+    flex-shrink: 10;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .follow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .follow[aria-pressed='true'] {
+    background: var(--select-bg);
+    border-color: var(--accent);
+  }
+  /* Narrow (the app's browser pane): the switch shows its icon only (the name stays for screen readers and in the tooltip). */
+  @container lockband (max-width: 760px) {
+    .follow-text {
+      display: none;
+    }
   }
 </style>

@@ -14,8 +14,10 @@ import { t } from './i18n';
 import type {
   AckMessage,
   CameraPreset,
+  ClaudeChange,
   Cube,
   DisplayMode,
+  DisplaySlot,
   Doc,
   EditorConfig,
   EditTool,
@@ -41,6 +43,25 @@ const EMPTY_HISTORY: HistoryState = { can_undo: false, can_redo: false, undo_lab
 
 /** How long Claude's changes stay highlighted (ms). */
 export const HIGHLIGHT_MS = 4000;
+
+/** localStorage key of the "Follow Claude" switch ("0" = off; on by default). */
+const FOLLOW_KEY = 'tsumiki.followClaude';
+
+function loadFollow(): boolean {
+  try {
+    return (typeof localStorage !== 'undefined' ? localStorage.getItem(FOLLOW_KEY) : null) !== '0';
+  } catch {
+    return true; // storage disabled
+  }
+}
+
+function saveFollow(on: boolean): void {
+  try {
+    localStorage.setItem(FOLLOW_KEY, on ? '1' : '0');
+  } catch {
+    // not remembered
+  }
+}
 
 export class EditorState {
   // ---- connection and model ----
@@ -70,6 +91,8 @@ export class EditorState {
   /** The human selection last reported by any tab (what Claude sees). */
   sharedSelection = $state.raw<string[]>([]);
   mode = $state<Mode>('edit');
+  /** The display slot the display tab shows and edits. */
+  displaySlot = $state<DisplaySlot>('thirdperson_righthand');
   editTool = $state<EditTool>('move');
   paintTool = $state<PaintTool>('pen');
   /** Primary paint color, "#rrggbb" or "#rrggbbaa". */
@@ -89,12 +112,19 @@ export class EditorState {
   forceDialog = $state(false);
   /** View-only isolation ("hide everything except selection", key I): the IDs kept visible, or null. */
   isolated = $state.raw<string[] | null>(null);
+  /** "Follow Claude": the 3D view's camera moves to Claude's changes and turns to the angles of its renders (viewport/follow.ts). Kept in localStorage. */
+  follow = $state(loadFollow());
+  /** Following is paused because the human moved the camera while Claude held the lock (until that lock ends or resumeFollow). */
+  followPaused = $state(false);
 
   private conn: Connection | null = null;
   private lockAt = 0;
   private lastTouch = 0;
   private toastId = 1;
   private viewListeners = new Set<(c: ViewCommand) => void>();
+  private claudeListeners = new Set<(c: ClaudeChange) => void>();
+  /** Revision of the last update Claude made (its texture patches come with the same revision), 0 after other updates. */
+  private claudeRev = 0;
   private lastRequested = false;
   private ticker: ReturnType<typeof setInterval> | null = null;
 
@@ -175,25 +205,32 @@ export class EditorState {
       case 'snapshot':
         void this.applySnapshot(m);
         break;
-      case 'update':
+      case 'update': {
+        const before = this.doc;
         this.rev = m.rev;
         this.doc = m.doc;
         this.history = m.history;
         this.saved = m.saved;
         this.syncTextureMeta();
         this.pruneSelection();
+        this.claudeRev = m.actor === 'claude' ? m.rev : 0;
         if (m.actor === 'claude' && m.touched.length > 0) {
           const until = performance.now() + HIGHLIGHT_MS;
           const n = { ...this.highlights };
           for (const id of m.touched) n[id] = until;
           this.highlights = n;
         }
+        if (m.actor === 'claude') this.emitClaude({ kind: 'update', rev: m.rev, touched: m.touched, before, after: m.doc });
         break;
+      }
       case 'tex': {
         const buf = this.textures.get(m.texture);
         if (buf) {
           buf.applyPatch(m.x, m.y, m.w, m.h, base64ToBytes(m.rgba));
           this.texVersion++;
+        }
+        if (this.claudeRev > 0 && m.rev === this.claudeRev) {
+          this.emitClaude({ kind: 'paint', rev: m.rev, rect: { texture: m.texture, x: m.x, y: m.y, w: m.w, h: m.h } });
         }
         break;
       }
@@ -217,6 +254,9 @@ export class EditorState {
         break;
       case 'selection':
         this.sharedSelection = m.ids;
+        break;
+      case 'render':
+        this.emitClaude({ kind: 'render', view: m.view, yaw: m.yaw, pitch: m.pitch });
         break;
       case 'error':
         if (m.code === 'NOT_FOUND' || m.code === 'INVALID_OP') {
@@ -251,6 +291,8 @@ export class EditorState {
   }
 
   private setLock(l: LockState): void {
+    // Claude's lock ended (released, expired or taken): follow again next time.
+    if (this.lock.holder === 'claude' && l.holder !== 'claude') this.followPaused = false;
     this.lock = l;
     this.lockAt = performance.now();
     this.lockRemaining = Math.round(l.expires_in);
@@ -368,6 +410,8 @@ export class EditorState {
   }
 
   setMode(m: Mode): void {
+    // Entity models have no display settings (they are drawn by Java code).
+    if (m === 'display' && this.doc?.kind !== 'block' && this.doc?.kind !== 'item') return;
     this.mode = m;
   }
 
@@ -384,6 +428,37 @@ export class EditorState {
   onViewCommand(fn: (c: ViewCommand) => void): () => void {
     this.viewListeners.add(fn);
     return () => this.viewListeners.delete(fn);
+  }
+
+  // ---- following Claude with the camera (viewport/follow.ts) ----
+
+  /** Switches "Follow Claude" on or off (remembered). Switching it on shows Claude's latest change or render. */
+  setFollow(on: boolean): void {
+    this.follow = on;
+    this.followPaused = false;
+    saveFollow(on);
+    if (on) this.viewCommand({ type: 'follow' });
+  }
+
+  /** The human moved the camera: following pauses while Claude holds the lock. */
+  pauseFollow(): void {
+    if (this.follow && !this.followPaused && this.lock.holder === 'claude') this.followPaused = true;
+  }
+
+  /** Ends a pause: shows Claude's latest change or render and follows again. */
+  resumeFollow(): void {
+    this.followPaused = false;
+    this.viewCommand({ type: 'follow' });
+  }
+
+  /** Calls fn for every change Claude makes (an update, then the pixels it painted) and every render it looks at. */
+  onClaudeChange(fn: (c: ClaudeChange) => void): () => void {
+    this.claudeListeners.add(fn);
+    return () => this.claudeListeners.delete(fn);
+  }
+
+  private emitClaude(c: ClaudeChange): void {
+    for (const fn of this.claudeListeners) fn(c);
   }
 
   // ---- toasts ----

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The top bar: model ID (with a dot while unsaved), the menu (save, export
-  // JSON, ...), the mode switch (edit | paint), the tools of the mode, adding
+  // JSON, ...), the mode switch (edit | paint | display, the last one for
+  // block and item models only), the tools of the mode, adding
   // parts (edit mode), the display mode and view toggles, undo / redo with
   // the labels of the steps as tooltips, and the switches of the side panels.
   // Tools that change the model are disabled while Claude holds the lock.
@@ -21,7 +22,7 @@
   const actions = useActions();
   const mac = isMac();
 
-  const MODES: Mode[] = ['edit', 'paint'];
+  const MODES: Mode[] = ['edit', 'paint', 'display'];
   const EDIT_TOOLS: { tool: EditTool; icon: IconName; key: string }[] = [
     { tool: 'move', icon: 'move', key: 'V' },
     { tool: 'resize', icon: 'resize', key: 'S' },
@@ -34,6 +35,7 @@
     { tool: 'line', icon: 'line', key: 'U' },
     { tool: 'rect', icon: 'rect', key: 'U' },
     { tool: 'fill', icon: 'fill', key: 'F' },
+    { tool: 'gradient', icon: 'gradient', key: '' },
     { tool: 'picker', icon: 'picker', key: 'K' },
   ];
   const DISPLAYS: { mode: DisplayMode; icon: IconName }[] = [
@@ -42,7 +44,7 @@
     { mode: 'wireframe', icon: 'wire' },
   ];
 
-  const withKey = (name: string, key: string) => t('toolbar.withKey', { name, key: keyLabel(key, mac) });
+  const withKey = (name: string, key: string) => (key ? t('toolbar.withKey', { name, key: keyLabel(key, mac) }) : name);
 
   const can = $derived(editor.canEdit);
   const undoTitle = $derived(
@@ -146,10 +148,18 @@
 
   <div class="seg" role="group" aria-label={t('mode.label')}>
     {#each MODES as m (m)}
-      <button type="button" aria-pressed={editor.mode === m} onclick={() => editor.setMode(m)}>{t(`mode.${m}`)}</button>
+      {@const noDisplay = m === 'display' && editor.doc?.kind === 'entity'}
+      <button
+        type="button"
+        aria-pressed={editor.mode === m}
+        disabled={noDisplay}
+        title={m === 'display' ? (noDisplay ? t('mode.displayEntity') : t('mode.displayHint')) : undefined}
+        onclick={() => editor.setMode(m)}>{t(`mode.${m}`)}</button
+      >
     {/each}
   </div>
 
+  {#if editor.mode !== 'display'}
   <div class="group" role="group" aria-label={t('toolbar.tools')}>
     {#if editor.mode === 'edit'}
       {#each EDIT_TOOLS as x (x.tool)}
@@ -179,6 +189,7 @@
       {/each}
     {/if}
   </div>
+  {/if}
 
   {#if editor.mode === 'edit'}
     <span class="divider" aria-hidden="true"></span>

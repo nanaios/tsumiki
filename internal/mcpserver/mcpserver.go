@@ -43,7 +43,7 @@ const anonymousKey = "anonymous"
 // Instructions is the MCP server instructions text (short; details are in help).
 func Instructions() string {
 	return "Tsumiki is a Minecraft Java model editor (entity, block and item models) that a human watches and edits live in a browser while you work. " +
-		"Start with the model tool: action list, then select or new. Read help topic workflow once before editing. " +
+		"Start with the model tool: action list, then select or new. Read help topics workflow and quality once before editing, and check your work with render (view sheet) after every step. " +
 		"Units are pixels (16 = 1 block), Y is up, the model's front faces north (-Z). " +
 		"Refer to parts by their short IDs (g1, c3, t1). Give every edit and texture call a short label: the human sees it. Save when done."
 }

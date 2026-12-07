@@ -77,6 +77,21 @@ func (c *canvas) fillRect(r image.Rectangle, col color.NRGBA) {
 	c.mark(r)
 }
 
+// paintRect writes col(x, y) to every pixel (x, y) of r. r must lie inside
+// the image.
+func (c *canvas) paintRect(r image.Rectangle, col func(x, y int) color.NRGBA) {
+	if r.Empty() {
+		return
+	}
+	img := c.writable()
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			put(img, x, y, col(x, y))
+		}
+	}
+	c.mark(r)
+}
+
 // mark records that the pixels in r were written.
 func (c *canvas) mark(r image.Rectangle) { c.dirty = c.dirty.Union(r) }
 

@@ -38,6 +38,7 @@
     void editor.selection;
     void editor.isolated;
     void editor.mode;
+    void editor.displaySlot;
     void editor.editTool;
     void editor.paintTool;
     void editor.showGrid;

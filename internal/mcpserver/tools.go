@@ -54,10 +54,10 @@ type TextureArgs struct {
 
 // RenderArgs are the arguments of the render tool.
 type RenderArgs struct {
-	View      string   `json:"view,omitempty" jsonschema:"front, back, left, right, top, bottom or iso (default iso); ignored when yaw or pitch is given"`
+	View      string   `json:"view,omitempty" jsonschema:"front, back, left, right, top, bottom, iso (default) or sheet (four views in one image); ignored when yaw or pitch is given"`
 	Yaw       *float64 `json:"yaw,omitempty" jsonschema:"camera yaw in degrees: 0 = front (from -Z), 90 = right side (from +X)"`
 	Pitch     *float64 `json:"pitch,omitempty" jsonschema:"camera pitch in degrees, -90..90 (90 = from above)"`
-	Size      int      `json:"size,omitempty" jsonschema:"image size in pixels, 16..256 (default 256)"`
+	Size      int      `json:"size,omitempty" jsonschema:"image size in pixels, 16..768 (default 512; sheet: 64..768, default 768)"`
 	Highlight []string `json:"highlight,omitempty" jsonschema:"part IDs to draw highlighted"`
 	Show      string   `json:"show,omitempty" jsonschema:"model (flat colors), texture (textured) or uv (the texture sheet with UV rectangles); default texture when the model has one"`
 	Texture   string   `json:"texture,omitempty" jsonschema:"show uv: the texture ID; default the first"`
@@ -100,7 +100,7 @@ var toolSpecs = []toolSpec{
 	{
 		name:        "edit",
 		title:       "Change the shape",
-		description: "Change the model's groups and cubes with a batch of ops (atomic, one undo step). Ops: add_group, add_cube, delete, duplicate, set, reparent, mirror_copy, auto_uv, set_model; see help edit.ops.",
+		description: "Change the model's groups and cubes, and its display settings, with a batch of ops (atomic, one undo step). Ops: add_group, add_cube, delete, duplicate, set, reparent, mirror_copy, auto_uv, set_model, set_display; see help edit.ops.",
 		args:        reflect.TypeFor[EditArgs](),
 	},
 	{
@@ -112,11 +112,11 @@ var toolSpecs = []toolSpec{
 	{
 		name:        "render",
 		title:       "Look at the model",
-		description: "Render the model, its texture or its UV layout to a PNG image (at most 256 px) to check your work.",
+		description: "Render the model, its texture or its UV layout to a PNG image (up to 768 px; view sheet shows four views at once) to check your work after every step.",
 		args:        reflect.TypeFor[RenderArgs](),
 		readOnly:    true,
 		enums: map[string][]string{
-			"view": {"front", "back", "left", "right", "top", "bottom", "iso"},
+			"view": {"front", "back", "left", "right", "top", "bottom", "iso", "sheet"},
 			"show": {"model", "texture", "uv"},
 		},
 	},

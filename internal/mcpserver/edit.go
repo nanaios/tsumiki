@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/nanaios/tsumiki/internal/core"
 	"github.com/nanaios/tsumiki/internal/model"
 	"github.com/nanaios/tsumiki/internal/render"
 )
@@ -93,9 +94,20 @@ func (c *call) render(a RenderArgs) *mcp.CallToolResult {
 	if err != nil {
 		return errorResult(m.ID, err)
 	}
+	// The editors turn their camera to what Claude looks at.
+	if yaw, pitch, ok := render.Camera(m.Kind, n); ok {
+		d.Rendered(c.actor(), core.RenderView{View: n.View, Yaw: yaw, Pitch: pitch})
+	}
 	view := n.View
-	if view == "" {
+	switch {
+	case view == "":
 		view = fmt.Sprintf("yaw %s pitch %s", num(*n.Yaw), num(*n.Pitch))
+	case view == render.ViewSheet && n.Show != render.ShowUV:
+		var names []string
+		for _, v := range render.SheetViews(m.Kind) {
+			names = append(names, v.Name)
+		}
+		view += " (" + strings.Join(names, ", ") + ")"
 	}
 	text := fmt.Sprintf("[%s] rendered %s %dpx (%s)", m.ID, view, n.Size, n.Show)
 	if len(n.Highlight) > 0 {

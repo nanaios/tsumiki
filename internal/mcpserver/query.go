@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -105,7 +106,8 @@ func outlineItems(m *model.Model, ids []string, depth int) (items []outlineItem,
 // outlineLines formats outline items: group lines "g1 head  pivot(0,24,0)"
 // and cube lines with aligned columns "c1 skull  8x8x8  at(-4,24,-4)
 // uv(0,0)" (uv in box mode), followed by rot(...), pivot(...) for rotated
-// cubes, inflate(n), mirror and hidden when they apply.
+// cubes, inflate(n), mirror, shade(false), light_emission(n) and hidden when
+// they apply.
 func outlineLines(m *model.Model, items []outlineItem) []string {
 	box := m.UVMode == model.UVBox
 	type cubeCols struct{ name, size, at, rest string }
@@ -133,6 +135,12 @@ func outlineLines(m *model.Model, items []outlineItem) []string {
 		}
 		if c.Mirror {
 			rest = append(rest, "mirror")
+		}
+		if !c.Shade() {
+			rest = append(rest, "shade(false)")
+		}
+		if n := c.LightEmission(); n > 0 {
+			rest = append(rest, fmt.Sprintf("light_emission(%d)", n))
 		}
 		if !c.Visible {
 			rest = append(rest, "hidden")
@@ -209,10 +217,44 @@ func outlineResult(m *model.Model, a QueryArgs) *mcp.CallToolResult {
 	}
 	lines = append(lines, outlineLines(m, items[from:to])...)
 	lines = append(lines, "textures: "+textureList(m))
+	if m.Kind != model.KindEntity {
+		lines = append(lines, "display: "+displaySummary(m))
+	}
 	if page < pages {
 		lines = append(lines, fmt.Sprintf("next page: query page %d", page+1))
 	}
 	return linesResult(lines)
+}
+
+// displaySummary lists the display slots a block or item model sets:
+// "gui rot(30,225,0) move(0,0,0) scale(0.625,0.625,0.625); others from the
+// parent minecraft:block/block", plus "; gui_light front" when set.
+func displaySummary(m *model.Model) string {
+	parent := m.ParentModel()
+	if parent == "" {
+		parent = "minecraft:block/block"
+	}
+	disp := m.Display()
+	var parts []string
+	for _, s := range model.DisplaySlots {
+		if t, ok := disp[s]; ok {
+			parts = append(parts, fmt.Sprintf("%s rot%s move%s scale%s", s, vecString(t.Rotation), vecString(t.Translation), vecString(t.Scale)))
+		}
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "every slot from the parent "+parent)
+	} else if len(parts) < len(model.DisplaySlots) {
+		parts = append(parts, "others from the parent "+parent)
+	}
+	if m.FrontGUILight() {
+		parts = append(parts, "gui_light front")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// vecString formats a vector as "(1,2.5,0)".
+func vecString(v model.Vec3) string {
+	return "(" + num(v[0]) + "," + num(v[1]) + "," + num(v[2]) + ")"
 }
 
 // textureList is "t1 wolf 64x64, t2 eyes 16x16" or "none".
@@ -229,7 +271,7 @@ func textureList(m *model.Model) string {
 
 // Fields of query element, in output order.
 var (
-	cubeFields    = []string{"id", "name", "parent", "from", "size", "to", "origin", "rotation", "inflate", "mirror", "uv_offset", "visible", "faces"}
+	cubeFields    = []string{"id", "name", "parent", "from", "size", "to", "origin", "rotation", "inflate", "mirror", "uv_offset", "visible", "shade", "light_emission", "faces"}
 	groupFields   = []string{"id", "name", "parent", "origin", "rotation", "visible", "children"}
 	textureFields = []string{"id", "name", "path", "width", "height", "palette"}
 )
@@ -281,7 +323,7 @@ func elementResult(m *model.Model, rev int, a QueryArgs) *mcp.CallToolResult {
 				}
 			}
 		}
-		line, err := elementJSON(v, order, a.Fields)
+		line, err := elementJSON(m, v, order, a.Fields)
 		if err != nil {
 			return errorResult(m.ID, err)
 		}
@@ -292,8 +334,9 @@ func elementResult(m *model.Model, rev int, a QueryArgs) *mcp.CallToolResult {
 
 // elementJSON encodes v as one compact JSON object with the fields of order
 // (only those in want, when given; "id" always). Cubes get the computed
-// field "to" (from + size) when it is asked for.
-func elementJSON(v any, order, want []string) (string, error) {
+// field "to" (from + size) when it is asked for, and in block and item
+// models the element flags "shade" and "light_emission".
+func elementJSON(m *model.Model, v any, order, want []string) (string, error) {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return "", model.Errf(model.CodeInternal, "encode element: %v", err)
@@ -305,6 +348,10 @@ func elementJSON(v any, order, want []string) (string, error) {
 	if c, ok := v.(*model.Cube); ok {
 		to, _ := json.Marshal(c.To())
 		fields["to"] = to
+		if m.Kind != model.KindEntity {
+			fields["shade"] = json.RawMessage(strconv.FormatBool(c.Shade()))
+			fields["light_emission"] = json.RawMessage(strconv.Itoa(c.LightEmission()))
+		}
 	}
 	var b strings.Builder
 	b.WriteByte('{')

@@ -1,0 +1,100 @@
+{
+	"version": 1,
+	"kind": "block",
+	"alloc": {
+		"next": {
+			"c": 16,
+			"t": 2
+		},
+		"ids": {
+			"35d2cf07-82cb-497c-b76c-b8baa58a6e8f": "c1",
+			"175f454d-4849-4d67-901d-218cb1b82dec": "c2",
+			"07c90381-72db-49b3-bf09-21f3a2791660": "c3",
+			"eb48c19a-5a3e-4db5-bb3b-79265afcbb62": "c4",
+			"9e8bfaa9-05a7-444d-b724-e5a9d516af01": "c5",
+			"95168895-81c1-4e03-b101-59cb85fa2b61": "c6",
+			"3539c331-5255-4c86-a172-d1aa8e5e509d": "c7",
+			"f1e09dcc-1ffd-4de5-9996-4c4a2031c3df": "c8",
+			"918c395d-4777-4633-bac6-c8172c436e9c": "c9",
+			"63a7aabf-85c4-408c-9aca-f271fbc8688b": "c10",
+			"47d1fb0a-5141-4d74-be1d-23238d596a7d": "c11",
+			"3fe19459-36c5-4f64-b57b-19e188b270a1": "c12",
+			"bc6003cb-cd3d-4839-8545-74db769a4956": "c13",
+			"c03766f5-b64d-44e8-bc5b-fd70e44558fe": "c14",
+			"b4da8f8c-8b93-4a23-b43b-09af880434b7": "c15",
+			"14e8c6fb-c040-4993-a2f8-613efd4a72bf": "t1"
+		}
+	},
+	"palettes": {
+		"14e8c6fb-c040-4993-a2f8-613efd4a72bf": [
+			{
+				"name": "oak_hi",
+				"color": "#c99c5e"
+			},
+			{
+				"name": "oak",
+				"color": "#a87c46"
+			},
+			{
+				"name": "oak_mid",
+				"color": "#8d6435"
+			},
+			{
+				"name": "oak_lo",
+				"color": "#6c4a26"
+			},
+			{
+				"name": "oak_dk",
+				"color": "#4a3018"
+			},
+			{
+				"name": "top_a",
+				"color": "#b38749"
+			},
+			{
+				"name": "top_b",
+				"color": "#9f7442"
+			},
+			{
+				"name": "wal_hi",
+				"color": "#8b6139"
+			},
+			{
+				"name": "wal",
+				"color": "#6e4a2b"
+			},
+			{
+				"name": "wal_lo",
+				"color": "#543720"
+			},
+			{
+				"name": "wal_dk",
+				"color": "#39251a"
+			},
+			{
+				"name": "iron_hi",
+				"color": "#c4c4bd"
+			},
+			{
+				"name": "iron",
+				"color": "#8f8f8a"
+			},
+			{
+				"name": "iron_lo",
+				"color": "#62625e"
+			},
+			{
+				"name": "iron_dk",
+				"color": "#3d3d3b"
+			},
+			{
+				"name": "end",
+				"color": "#b48650"
+			},
+			{
+				"name": "end_ring",
+				"color": "#8a6235"
+			}
+		]
+	}
+}

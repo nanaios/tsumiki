@@ -1,0 +1,136 @@
+{
+	"version": 1,
+	"kind": "block",
+	"alloc": {
+		"next": {
+			"c": 12,
+			"t": 2
+		},
+		"ids": {
+			"42d8658e-1dfa-479b-8fa3-2f926acbc8a7": "c1",
+			"2e90bb06-9727-4177-a249-e15e29a3ecc6": "c2",
+			"cfae9d3b-da96-4b1c-9691-cfb8d3a4b50e": "c3",
+			"8f736cb7-ab5e-4400-9f99-c4bc4e1f61ad": "c4",
+			"7825881f-c281-4491-bb58-e55d177c286b": "c5",
+			"dce51466-aff0-4e0d-81fd-738a212a35a3": "c6",
+			"0eda6316-e22c-4ed4-9ed4-0bfabb5f4f78": "c7",
+			"9f690ac0-d875-468b-b04d-379594cb947a": "c8",
+			"5bbdd90a-1bcc-4cb2-a637-5340f139421f": "c9",
+			"14eb1bcd-1b0c-4072-920b-9a1ae74f72a0": "c10",
+			"43604ff2-3317-411f-98df-b4f37094a0be": "c11",
+			"e3a0c71c-d71e-47cb-aec2-c982d54451cd": "t1"
+		}
+	},
+	"palettes": {
+		"e3a0c71c-d71e-47cb-aec2-c982d54451cd": [
+			{
+				"name": "hull_hi",
+				"color": "#f4f7fa"
+			},
+			{
+				"name": "hull",
+				"color": "#dde3ea"
+			},
+			{
+				"name": "hull_mid",
+				"color": "#c3cbd5"
+			},
+			{
+				"name": "hull_lo",
+				"color": "#97a1ae"
+			},
+			{
+				"name": "gr_hi",
+				"color": "#4a5361"
+			},
+			{
+				"name": "gr",
+				"color": "#323a46"
+			},
+			{
+				"name": "gr_lo",
+				"color": "#232932"
+			},
+			{
+				"name": "gr_dk",
+				"color": "#161a20"
+			},
+			{
+				"name": "glow_w",
+				"color": "#e6fdff"
+			},
+			{
+				"name": "glow",
+				"color": "#7ff6ff"
+			},
+			{
+				"name": "glow_b",
+				"color": "#3fb8ff"
+			},
+			{
+				"name": "glow_i",
+				"color": "#4a5bff"
+			},
+			{
+				"name": "glow_v",
+				"color": "#8a4dff"
+			},
+			{
+				"name": "amber",
+				"color": "#ffb347"
+			},
+			{
+				"name": "hull_a",
+				"color": "#f2f5f8"
+			},
+			{
+				"name": "hull_b",
+				"color": "#e2e7ed"
+			},
+			{
+				"name": "hull_c",
+				"color": "#d0d7e0"
+			},
+			{
+				"name": "seam_a",
+				"color": "#cdd4dd"
+			},
+			{
+				"name": "seam_b",
+				"color": "#b6bfca"
+			},
+			{
+				"name": "gr_a",
+				"color": "#47515f"
+			},
+			{
+				"name": "gr_b",
+				"color": "#353d49"
+			},
+			{
+				"name": "gr_c",
+				"color": "#262c35"
+			},
+			{
+				"name": "grh_a",
+				"color": "#5a6474"
+			},
+			{
+				"name": "grh_b",
+				"color": "#4a5361"
+			},
+			{
+				"name": "grh_c",
+				"color": "#3e4653"
+			},
+			{
+				"name": "und_a",
+				"color": "#282e37"
+			},
+			{
+				"name": "und_b",
+				"color": "#1e232a"
+			}
+		]
+	}
+}

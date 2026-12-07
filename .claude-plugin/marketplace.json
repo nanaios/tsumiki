@@ -2,14 +2,16 @@
   "name": "tsumiki",
   "description": "Tsumiki: a Minecraft Java model editor that Claude and you edit together",
   "owner": {
-    "name": "nanaios"
+    "name": "nanaios",
+    "url": "https://github.com/nanaios"
   },
   "plugins": [
     {
       "name": "tsumiki",
       "source": "./plugins/tsumiki",
       "description": "MCP tools and a usage skill for Tsumiki, the Minecraft Java model editor (entity, block and item models)",
-      "version": "0.1.0"
+      "category": "development",
+      "tags": ["minecraft", "3d-modeling", "game-development"]
     }
   ]
 }
