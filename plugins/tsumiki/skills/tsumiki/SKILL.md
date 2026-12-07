@@ -16,8 +16,12 @@ browser, next to the chat) and can edit the same model there.
   folder (the one with `build.gradle`). If a tool answers `NO_WORKSPACE`, run
   `tsumiki init` in that folder (with the user's agreement), then call the tool
   again.
-- The `tsumiki` command must be installed (GitHub Releases of
-  nanaios/tsumiki). If the MCP server is missing, tell the user.
+- This plugin puts the `tsumiki` command on the PATH of your shell commands.
+  Its first run downloads the Tsumiki program of the plugin's version from
+  GitHub Releases into `~/.tsumiki/bin/` (once per version). If the Tsumiki
+  tools are missing or their MCP server failed to start, run `tsumiki version`
+  to see why (often no network on the first run), then ask the user to
+  reconnect the server with `/mcp`.
 - Read `help` with the topics `workflow` and `quality` once per session.
   Other topics: `coords`, `kinds`, `edit.ops`, `display` (how block and item
   models look in hands, the inventory, frames...), `texture.ops`, `uv`,

@@ -33,7 +33,7 @@
 | `web/src` の画面の枠（レイアウト、アウトライナー、プロパティ、ロックの帯、ステータスバー、ショートカット、コピーと貼り付け、モデル一覧） | 完成。テストあり。2026-12-05 に UI を改良した（[ui-guidelines.md](ui-guidelines.md)） |
 | `web/src/viewport`（3D ビュー） | 完成。テストあり。サーバーなしの仮ページで、表示、選択、4つの編集ハンドル、描画、カメラを目で確かめた。2026-12-06 に「カメラで追う」（`follow.ts`）を足し、2026-12-07 に Claude の `render` の角度へ回る動きを足した |
 | `web/src/uv` と `web/src/lib/paint.ts`（UV とテクスチャの画面、描画の道具） | 完成。テストあり。実際の画面で動きを確かめた（下の「第6組で確かめたこと」） |
-| プラグイン（`plugins/tsumiki`） | 実際の Claude Code で読み込めることを確かめた（`--plugin-dir`。下の「つないで動かす段階で確かめたこと」）。マーケットプレイスからの導入は未確認 |
+| プラグイン（`plugins/tsumiki`） | 実際の Claude Code で読み込めることを確かめた（`--plugin-dir`。下の「つないで動かす段階で確かめたこと」）。2026-12-07 に、tsumiki を自動で落とす起動役を足した（下の「残りの作業」の14）。手元の複製をマーケットプレイスとして入れることは確かめた。GitHub からの導入は未確認 |
 | CI、リリース、ビルドの手順、説明書 | 書いてある（動作は未確認） |
 
 2026-12-04 の確認（つないで動かす段階のあと）：`go vet ./...` が通り（Linux と macOS 向けにも vet した）、12のパッケージすべて（cmd/tsumiki の e2e を含む）で `go test -race ./...` が通ります。web は `svelte-check` でエラーも警告も0件、`vitest` の309件が通ります。
@@ -108,6 +108,12 @@
    - 書いたもの：Go は `internal/model/display.go`（`Display`、`SetDisplay`、`FrontGUILight`、`ParentModel`。値は `.bbmodel` の `display` と `front_gui_light` のまま）と Doc の `display`、`parent_model`、`gui_light`、`internal/ops/display.go`（`set_display`）と `set_model` の `gui_light`、書き出しの `gui_light`、query の outline の `display:` の行、help の新しい話題 `display` と edit.ops、kinds、editor、プラグインのスキル。画面は `lib/display.ts`（ゲームと同じ値の決め方、Minecraft の親モデルの値、プリセット）、`components/DisplayPanel.svelte`、`viewport/displayscene.ts`（場所ごとの置き方、カメラ、添える形）、`controller.ts`（タブの出入り、固定の視点、このタブでは選択や追従をしない）、`camera.ts`（視野の変更、平行投影への切り替え、固定）、`stage.ts`（グリッドを隠す）、上のバー、ショートカット（このタブには道具のキーがない）、文言（日本語と英語）。テストは Go の model、ops、export、mcpserver と、`display.test.ts`、`displayscene.test.ts`（16件）。
    - 確かめたこと：`go vet ./...`、`go test -race ./...`（12のパッケージ、e2e を含む）、`vitest`（365件）、`svelte-check`（エラーも警告も0件）が通る。使い捨てのワークスペースで、ビルドしたバイナリの `tsumiki serve` と Vite の開発サーバーを動かし、Claude 役の MCP クライアントでキューブの剣（アイテム）を作って、画面を確かめた。内蔵ブラウザのペインがほかのタブの後ろにあったので、画面はヘッドレスの Chrome（DevTools プロトコル）で操作して撮った。確かめたこと：「見え方」タブで、親（`minecraft:block/block`）の値と、その出どころが出る。三人称、インベントリ、一人称、頭、額縁、地面のプレビューが、ゲームの置き方どおりになる。「道具」のプリセットが棚以外に書き込まれ、点が付く。数字を1つ変えると、その場所の3つの値がまとめて書かれる（三人称・右手の回転 Z を 10 にすると、剣が前へ少し上向きに出る）。「設定を消す」、GUI の光、元に戻す・やり直しが効く。Claude の `set_display` がその場でパネルとプレビューに出て、Claude の編集中は読み取り専用になる。編集タブに戻ると、元のカメラ、グリッド、パネルに戻る。エンティティではタブが押せず、理由がツールチップに出る。保存した `.bbmodel` に `display` と `front_gui_light` が入る。書き出しは、このワークスペースに Mod の ID がなかったので画面では確かめず、Go のテストに任せた。
    - 残したこと：実際の Claude（Claude Code）とゲームでの確認。インベントリの光（正面から）をプレビューの陰影に出すこと。棚の正確な置き方。3D ビューのハンドルで値を動かすこと。親モデル（`parent`）を画面で変えること（キューブのモデルに `item/generated` を親にすると要素が描かれないため、今回はプリセットで値を書き込む形にした）。
+14. **プラグインを配りやすくする**（済み、2026-12-07。ユーザーの依頼「プラグイン化を進めて、配布しやすい形にして」。サブエージェントは使わず。Claude Code の説明書を読むためにだけ web-fetch を1回使った）：
+   - プラグインだけで使い始められるようにしました。プラグインの起動役（`bin/tsumiki`、`bin/tsumiki.cmd`、`scripts/install.ps1`）が、プラグインと同じ版の tsumiki を GitHub Releases から落として `checksums.txt` で確かめ、`~/.tsumiki/bin/<版>/` に置いてから動かします。`.mcp.json` のコマンドは `${CLAUDE_PLUGIN_ROOT}/bin/tsumiki`。プラグインの `bin/` は Claude のシェルの PATH にも入るので、Claude が `tsumiki init` を実行できます。決まりと理由は [decisions.md](decisions.md) の「プラグインが tsumiki を落とす」。
+   - 書いたもの：起動役の3つのファイル、`plugin.json`（説明、`documentationUrl`、`supportUrl`、`network.hosts`）、`marketplace.json`（版を消し、`category` と `tags` を足した）、スキルの「Before you start」、リリースのワークフロー（タグとプラグインの版を比べる）、テスト `cmd/tsumiki/plugin_test.go`（マニフェストの形、改行、実行権限、それに手元の仮のリリースを相手に、初回のダウンロード、2回目、`TSUMIKI_BIN`、チェックサムの不一致、つながらないとき。Windows では `tsumiki.cmd` と Git Bash の両方）。資料は README（英語と日本語）、usage、spec、decisions。
+   - 確かめたこと（この PC、Windows、Claude Code 2.1.335）：`claude plugin validate --strict` がマーケットプレイスとプラグインの両方で通る（プラグインのディレクトリ向けの、アイコンがないという警告だけ）。本物の v0.1.0 のリリースを相手に、`tsumiki.cmd` が初回 2.5 秒で落として確かめ、2回目は 80 ミリ秒で動く。Git Bash からも動く。Claude Code が `--plugin-dir`（パスに空白を含む場所に写したもの）でこの起動役から MCP サーバーを起動し、落としてつながった。`CLAUDE_CONFIG_DIR` を使い捨てのフォルダにして、手元の複製を `claude plugin marketplace add` と `claude plugin install tsumiki@tsumiki` で入れ、MCP サーバーがつながった。Haiku の Claude に頼むと、Claude のシェルで `tsumiki` がプラグインの起動役を指し、`tsumiki version` が動いた。`go test -race ./cmd/tsumiki` の新しいテストが通る。macOS と Linux の sh の起動役は、この PC では動かせないので、CI の Go のテスト（Ubuntu と macOS）で確かめる。
+   - 残したこと：GitHub からの導入（`/plugin marketplace add nanaios/tsumiki`。main に入って、プラグインの版のリリースが出てから）。macOS と Linux で実際に動かすこと（CI のテストのほかに）。プラグインのアイコン（ユーザーが決める）。チームで使うときの `.claude/settings.json`（`extraKnownMarketplaces` と `enabledPlugins`）の案内は、動きを確かめていないので書いていない。
+   - 次の版を出すとき：`plugin.json` の版を上げて main にマージし、すぐにタグ `v<版>` を push する。main に入ってからリリースができるまでの数分は、新しい版のプラグインを入れた人の起動役がリリースを見つけられない。
 
 ## 第5組で確かめたこと
 
@@ -174,6 +180,8 @@ Claude デスクトップアプリに入っている Claude Code（claude.exe 2.
   - テスト用の Mod で、`claude -p --model sonnet --output-format stream-json --verbose --permission-prompts none --allowedTools mcp__tsumiki --strict-mcp-config --mcp-config .mcp.json` のように動かします。
   - このセッションの環境変数（`CLAUDE*`、`ANTHROPIC_*`）は外し、`TSUMIKI_HOME` と、作ったバイナリのある PATH を渡します。
   - `--strict-mcp-config` を付けないと、アカウントのコネクタ（メールなど）も読み込まれます。
+  - プラグインで試すときは `--plugin-dir plugins/tsumiki` を付け、`TSUMIKI_BIN` に作ったバイナリを指定します（指定しないと、起動役がプラグインの版のリリースを `~/.tsumiki/bin/` に落とします。`TSUMIKI_HOME` を使い捨てのフォルダにすれば、本物の `~/.tsumiki` には触りません）。マーケットプレイスからの導入を試すときは、`CLAUDE_CONFIG_DIR` を使い捨てのフォルダにすると、ユーザーの設定を変えずに済みます（`claude plugin` と `claude mcp list` はログインなしで動く）。
+- **プラグインの起動役の実行権限**：`plugins/tsumiki/bin/tsumiki` は Git で実行権限（100755）が要ります。Windows では Git が権限を見ないので、初めてコミットするときに `git update-index --chmod=+x plugins/tsumiki/bin/tsumiki` を実行します。CI の Ubuntu と macOS のテスト（`TestPluginManifests`）が、権限がないと失敗します。改行は `.gitattributes` で決まります（sh は LF、`.cmd` と `.ps1` は CRLF）。
   - 何度かのやり取りで同じ接続を保つには、`--input-format stream-json` で1つのプロセスにメッセージを続けて送ります。
 - **契約からの小さな逸脱**（各パッケージのコメントにも書いてあります）：
   - ops：`mirror_copy` で y 軸か z 軸に沿って反転するときは、UV を幾何的に正しい向きに反転します。`set_model` は面ごとの UV を拡大縮小せず、UV がはみ出すと警告します。

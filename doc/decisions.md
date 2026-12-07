@@ -199,6 +199,19 @@ Blockbench 向けの MCP との比較（[mcp-comparison.md](mcp-comparison.md)�
 - このタブではパーツを選んだり動かしたりしない（ハンドル、選択の枠、クリックでの選択を止める）。モデルが動いて見えるので、選択の操作が分かりにくくなるため。Claude の変更や `render` でカメラを動かす「カメラで追う」も、このタブにいる間は止める。
 - プリセットは、棚以外のすべての場所に Minecraft の親モデルの値を書き込む。棚の値は分からないので触らない。親モデル（`parent`）を変える操作は足していない。キューブで作るモデルに `item/generated` などを親にすると要素が描かれなくなるため、値を書き込む形にした。
 
+### プラグインが tsumiki を落とす（2026-12-07）
+
+ユーザーの依頼「プラグイン化を進めて、配布しやすい形にして」で、Claude Code のプラグインだけで使い始められるようにした。それまでは、Releases からバイナリを落として PATH に置き、そのうえでプラグインを入れる必要があった。
+
+- プラグインに起動役を入れた：`bin/tsumiki`（macOS と Linux の sh）、`bin/tsumiki.cmd`（Windows）、`scripts/install.ps1`（Windows で落とす部分）。`.mcp.json` のコマンドは `${CLAUDE_PLUGIN_ROOT}/bin/tsumiki`。Windows の Claude Code は、拡張子のないこのパスから `tsumiki.cmd` を見つけて動かす（2.1.335 で確かめた）ので、1つの設定で3つの OS に効く。
+- 起動役は、プラグインの `plugin.json` の版と同じ版のリリースを落とし、リリースの `checksums.txt` で確かめてから `~/.tsumiki/bin/<版>/`（`TSUMIKI_HOME` があればその下）に置く。プラグインと tsumiki の版がいつも揃うので、スキルや help に書いた機能が古いバイナリにない、ということが起きない。版が変わると、中継役が常駐プロセスを新しい版で起動し直す（もともとの仕組み）。
+- 置き場所は、Claude Code のプラグイン用のデータフォルダ（`${CLAUDE_PLUGIN_DATA}`）ではなく `~/.tsumiki/bin/` にした。プラグインの `bin/` は Claude のシェルの PATH にも入る（`tsumiki init` を Claude が実行できる）が、そのときは `CLAUDE_PLUGIN_DATA` が渡されないため。MCP の起動とシェルで同じ場所を使えて、マーケットプレイスの名前にもよらない。代わりに、プラグインを外しても消えない（`~/.tsumiki/` のほかのファイルと同じ）。古い版も消さずに残す。別の版を使うセッションが同時に動いていることがあり、消すと落とし直しが起きるため。説明書に、消してかまわないと書いた。
+- 起動役は sh と cmd と Windows PowerShell 5.1 だけで動くようにした。Node.js などを前提にしない（Claude Code のネイティブ版は Node.js を必要としないため）。Windows PowerShell では、ハッシュと展開を .NET で行い、`PSModulePath` を空にしてから起動する。PowerShell 7 から起動された Claude Code の下では、7 のモジュールのパスが混ざって `Get-FileHash` が読み込めないことが、この PC で起きたため。
+- `TSUMIKI_BIN` で、落とさずに手元の tsumiki を使える（開発と、ネットにつながらない PC のため）。`TSUMIKI_DOWNLOAD_URL` で、落とす先のフォルダを変えられる（テストのため）。
+- 版はプラグインの `plugin.json` にだけ書き、マーケットプレイスの項目からは消した。Claude Code は両方あると `plugin.json` を使うので、2か所に書くとずれるだけになるため。リリースのワークフローは、タグとプラグインの版が違うと止まる。
+- Claude.ai と Cowork は、一番上に `bin/` のあるプラグインを入れない。Tsumiki は手元の Mod のフォルダと 127.0.0.1 の常駐プロセスを使うので、もともと Claude Code 専用と考えた。
+- `plugin.json` に `network.hosts`（GitHub のリリースの置き場所と 127.0.0.1）、`documentationUrl`、`supportUrl` を足した。`network.hosts` は説明のためのもので、通信を許したり止めたりはしない。アイコンは、プラグインのディレクトリに最初に出したものから変えられないので、ユーザーが決めるまで入れない。
+
 ### 今後の検討
 
 - エディタ画面と WebSocket にはトークンがない（仕様どおり、Host と Origin の確認で守る）。同じ PC のほかのユーザーからの接続も防ぐなら、1回だけ使える URL と Cookie で認証する案がある。

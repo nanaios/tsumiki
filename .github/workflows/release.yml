@@ -21,6 +21,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # The plugin's launcher downloads the release of the plugin's version,
+      # so the tag must be that version.
+      - name: Check the plugin version
+        run: |
+          plugin=$(node -p "require('./plugins/tsumiki/.claude-plugin/plugin.json').version")
+          if [ "$plugin" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::plugins/tsumiki/.claude-plugin/plugin.json has version $plugin, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
       - name: Build the web editor
         working-directory: web
         run: |
