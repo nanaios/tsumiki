@@ -4,7 +4,7 @@
 
 Tsumiki（積み木）は、Minecraft Java 版の Mod 開発向けのモデルエディタです。Claude が MCP 経由でモデルを作り、直し、テクスチャを塗ります。人間はその様子をブラウザでリアルタイムに見ながら、Blockbench 風のエディタで手直しできます。
 
-> **現状：プレリリース（v0.2.0）です。** 設計した機能はすべて実装してテストし、実際の Claude Code でも使いました。エンティティ、ブロック、アイテムのモデル作り、Claude と人間のロックの受け渡し、保存した `.bbmodel` を Blockbench で開くことを確かめています。書き出した JSON モデルをゲームで読み込めるかと、実際の macOS と Linux でのプラグインの動きは、まだ確かめていません（起動役は CI でテストしています）。問題があれば [Issues](https://github.com/nanaios/tsumiki/issues) で知らせてください。進み具合は [doc/progress.md](doc/progress.md) にあります。
+> **現状：v0.2.0 です**（[変更履歴](CHANGELOG.md)、英語）。 設計した機能はすべて実装してテストし、実際の Claude Code でも使いました。エンティティ、ブロック、アイテムのモデル作り、Claude と人間のロックの受け渡し、保存した `.bbmodel` を Blockbench で開くことを確かめています。書き出した JSON モデルをゲームで読み込めるかと、実際の macOS と Linux でのプラグインの動きは、まだ確かめていません（起動役は CI でテストしています）。問題があれば [Issues](https://github.com/nanaios/tsumiki/issues) で知らせてください。進み具合は [doc/progress.md](doc/progress.md) にあります。
 
 ## 機能
 
@@ -58,7 +58,7 @@ Claude Code の中で次の2行を実行します。
 - テスト：`make test`（または `go test ./...` と、`web/` での `npm test`）
 - エディタの開発：ワークスペースで `TSUMIKI_DEV_ORIGINS=http://localhost:5173 tsumiki serve` を動かし、`web/` で `npm run dev` を実行します（ポートが 47300 でなければ `TSUMIKI_PORT` で指定）。
 - プラグインの開発：`claude --plugin-dir plugins/tsumiki` で、このリポジトリのプラグインを読み込めます。`TSUMIKI_BIN` に自分でビルドしたものを指定します。指定しないと、起動役がプラグインの版のリリースを落とします。
-- リリース：版は `plugins/tsumiki/.claude-plugin/plugin.json` にだけ書きます。版を上げて `main` にマージし、タグ `v<版>` を push します。プラグインはちょうどその版のリリースを落とすので、タグとプラグインの版が違うと、リリースのワークフローが止まります。
+- リリース：版は `plugins/tsumiki/.claude-plugin/plugin.json` にだけ書き、[CHANGELOG.md](CHANGELOG.md) にその版の節を足します（リリースノートは、この節に入れ方とファイルの一覧を添えて作られます）。版を上げて `main` にマージし、タグ `v<版>` を push します。プラグインはちょうどその版のリリースを落とすので、タグとプラグインの版が違うと、リリースのワークフローが止まります。リリースは「Latest」になります。`1.0.0-rc.1` のように後ろに付いた版だけ、プレリリースになります。
 - 設計資料は [doc/](doc/) にあります。実装の取り決め（英語）は [doc/contract.md](doc/contract.md) です。
 
 ## ライセンス
