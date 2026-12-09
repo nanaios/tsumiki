@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -448,6 +450,80 @@ func TestEnsureDaemonForeignPort(t *testing.T) {
 	moved, _, err := workspace.Lookup(root)
 	if err != nil || moved.Port == e.Port || moved.Token != e.Token {
 		t.Errorf("after a foreign port: %+v (was %+v), %v", moved, e, err)
+	}
+}
+
+// quickExit starts a process that ends at once (this test program running
+// no tests): a resident process that could not start.
+func quickExit() (*exec.Cmd, error) {
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	return cmd, cmd.Start()
+}
+
+// takePort answers as another program on 127.0.0.1:port until the test
+// ends. A port that something else already holds is left as it is (the
+// tests of other packages use the same range of ports).
+func takePort(t *testing.T, port int) {
+	t.Helper()
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "<html>someone else</html>")
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+}
+
+func TestEnsureDaemonPortTakenAtStart(t *testing.T) {
+	oldTimeout, oldGrace, oldSpawn := startTimeout, exitGrace, spawnServe
+	startTimeout, exitGrace = 5*time.Second, 200*time.Millisecond
+	t.Cleanup(func() { startTimeout, exitGrace, spawnServe = oldTimeout, oldGrace, oldSpawn })
+
+	// Another program takes the port after the relay found it free and
+	// before the started process listens (seen when the tests of several
+	// packages ran at once): the process ends, and the relay moves the
+	// workspace to another port and starts it once more.
+	root, e := newWorkspace(t)
+	var starts []int
+	spawnServe = func(_, root string) (*exec.Cmd, error) {
+		cur, _, err := workspace.Lookup(root)
+		if err != nil {
+			return nil, err
+		}
+		starts = append(starts, cur.Port)
+		if len(starts) == 1 {
+			takePort(t, cur.Port)
+		} else {
+			newStandIn(t, root, cur, stateful)
+		}
+		return quickExit()
+	}
+	got, err := EnsureDaemon(context.Background(), root, noProgram, testVersion)
+	if err != nil || len(starts) != 2 || starts[0] != e.Port || got.Port == e.Port || got.Port != starts[1] || got.Token != e.Token {
+		t.Fatalf("EnsureDaemon = %+v, %v; starts on ports %v (first port %d)", got, err, starts, e.Port)
+	}
+	if moved, _, err := workspace.Lookup(root); err != nil || moved != got {
+		t.Errorf("registry entry = %+v, %v; want %+v", moved, err, got)
+	}
+
+	// The relay moves and starts again only once: when the new port is taken
+	// too, the error comes back.
+	root, _ = newWorkspace(t)
+	starts = nil
+	spawnServe = func(_, root string) (*exec.Cmd, error) {
+		cur, _, err := workspace.Lookup(root)
+		if err != nil {
+			return nil, err
+		}
+		starts = append(starts, cur.Port)
+		takePort(t, cur.Port)
+		return quickExit()
+	}
+	if _, err := EnsureDaemon(context.Background(), root, noProgram, testVersion); err == nil ||
+		!strings.Contains(err.Error(), "ended at startup") || len(starts) != 2 || starts[0] == starts[1] {
+		t.Errorf("EnsureDaemon = %v; starts on ports %v, want 2 different ports", err, starts)
 	}
 }
 
