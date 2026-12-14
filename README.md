@@ -28,6 +28,10 @@ In Claude Code:
 
 That is all. The plugin brings the MCP server and a skill that teaches Claude the tools. On first use it downloads the `tsumiki` program of the plugin's version from [Releases](https://github.com/nanaios/tsumiki/releases) into `~/.tsumiki/bin/`, checked against the release's `checksums.txt`, and it puts the `tsumiki` command on the PATH of Claude's shell commands. Get new versions with `/plugin marketplace update tsumiki`.
 
+### Claude Desktop extension
+
+Each release from v0.2.1 on has a Claude Desktop extension (`.mcpb`) per system on [Releases](https://github.com/nanaios/tsumiki/releases): `windows_amd64` for most Windows PCs, `darwin_arm64` for Macs with Apple silicon, `darwin_amd64` for Intel Macs. Open it with Claude Desktop (double-click it, or Settings > Extensions > Advanced settings > Install Extension…) and choose your mod's root folder in the extension's settings. The extension holds the `tsumiki` program of its version, so it downloads nothing. The folder needs a Tsumiki workspace: run `tsumiki init` there once (with the plugin, or the program from a release archive). One extension serves one mod folder at a time; change the folder in its settings to work on another mod. The extensions have not been tried in Claude Desktop yet.
+
 ### Without the plugin
 
 Download the archive for your OS from [Releases](https://github.com/nanaios/tsumiki/releases), put `tsumiki` (`tsumiki.exe` on Windows) on your `PATH`, and add this to the project's `.mcp.json` (no ports or secrets in it; `tsumiki init --mcp-json` writes it). Other MCP clients use the same command.

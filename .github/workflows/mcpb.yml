@@ -1,0 +1,146 @@
+name: Desktop extensions
+
+# Makes the Claude Desktop extensions of a release, one .mcpb file per system
+# (scripts/mcpb.mjs with mcpb/manifest.json), from the programs in the
+# release's archives, starts them on Linux, Windows and macOS as Claude
+# Desktop would, and attaches them to the release:
+#
+# - after the Release workflow of a tag (v1.2.3) has succeeded;
+# - by hand for a release that already exists (Actions > Desktop extensions >
+#   Run workflow, with its tag). Running it again replaces the files.
+#
+# On a pull request that changes the extensions, it packs and checks them
+# with the programs of the latest release and keeps them as a workflow
+# artifact to try out; it does not change any release.
+#
+# The manifest comes from the commit this workflow runs on (the default
+# branch, except on pull requests), not from the release's tag. Release
+# (release.yml) is left as it is: this workflow only adds files afterwards.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release, like v0.2.1
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - mcpb/**
+      - scripts/mcpb.mjs
+      - .github/workflows/mcpb.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcpb-${{ github.event.workflow_run.head_branch || inputs.tag || github.ref }}
+
+jobs:
+  pack:
+    name: Pack
+    # A Release run that failed may have published nothing, or not all files.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Choose the release
+        id: release
+        env:
+          # The tag that started the Release run (its head_branch), or the
+          # one typed in. Pull requests use the latest release.
+          TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$TAG"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            tag=$(gh release view --json tagName --jq .tagName)
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::\"$tag\" is not a release tag like v1.2.3"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - name: Download the release's programs
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release"
+          mkdir -p "$dir"
+          gh release download "$TAG" --dir "$dir" --pattern '*.zip' --pattern '*.tar.gz' --pattern checksums.txt
+          cd "$dir"
+          sha256sum --check --strict --ignore-missing checksums.txt
+          for f in *.tar.gz; do tar -xzf "$f"; done
+          for f in *.zip; do unzip -q "$f"; done
+      - name: Pack the extensions
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: node scripts/mcpb.mjs pack "$VERSION" "$RUNNER_TEMP/release" dist
+      - name: Start the Linux extension
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: node scripts/mcpb.mjs check "dist/tsumiki_${VERSION}_linux_amd64.mcpb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcpb
+          path: dist/*.mcpb
+          if-no-files-found: error
+
+  check:
+    name: Start (${{ matrix.system }})
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            system: windows_amd64
+          - os: macos-latest
+            system: darwin_arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcpb
+          path: dist
+      - name: Start the extension
+        shell: bash
+        env:
+          FILE: dist/tsumiki_${{ needs.pack.outputs.version }}_${{ matrix.system }}.mcpb
+        run: node scripts/mcpb.mjs check "$FILE"
+
+  attach:
+    name: Attach to the release
+    needs: [pack, check]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcpb
+          path: dist
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.pack.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.mcpb --clobber
