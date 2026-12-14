@@ -134,11 +134,13 @@
    - タグの push：クラウドのセッションからは、タグの git push も、GitHub の API でタグを作ること（`git/tags`）も拒まれた（作業ブランチにしか書けない）。そこで、ユーザーの PC の手元の複製（`C:\Users\nanai\Programs\tsumiki`）から Remote Control で push した。PC で変わったのは `git fetch` とタグだけで、作業ツリーと wip/implementation はそのまま。
    - 結果：新しい形のリリースのワークフローの初めての実行は、版の確かめ、ノートの作成、テストを含めて1回で通った。「Tsumiki v0.2.1」が Latest になり、ノートは CHANGELOG の 0.2.1 の節、入れ方、ファイルの表、GitHub の「What's Changed」（#3、#4、#5）の順に出た。6種類のバイナリと `checksums.txt` が付いた。クラウドで Linux（amd64）のファイルを落とし、`checksums.txt` と合うことと、`tsumiki version` が `tsumiki 0.2.1` を返すことを確かめた。
    - 確かめていないこと：v0.2.1 のプラグインをマーケットプレイスから入れて動かすこと。ゲームでの確認（変わらず）。
-17. **Claude Desktop の拡張機能（.mcpb）**（作業中、2026-12-14。ユーザーの依頼「.mcpb にするワークフローとか組める？」。サブエージェントは使わず）：
+17. **Claude Desktop の拡張機能（.mcpb）**（済み、2026-12-14。ユーザーの依頼「.mcpb にするワークフローとか組める？」。サブエージェントは使わず）：
    - リリースごとに、OS と CPU ごとの `.mcpb`（MCP Bundle、manifest 0.3）を6つ作り、リリースに添付する。拡張機能の設定で Mod のフォルダ（`user_config.workspace`、directory 型、必須）を選ぶと、その値が `TSUMIKI_WORKSPACE` として `tsumiki mcp` に渡る。中身はリリースのファイルの `tsumiki` そのもの（落とさない）。
    - 書いたもの：`mcpb/manifest.json`（ひな形）と `mcpb/README.md`、`scripts/mcpb.mjs`（`pack` と、Claude Desktop と同じ起動のしかたで確かめる `check`）、ワークフロー `.github/workflows/mcpb.yml`（Desktop extensions）、テスト `cmd/tsumiki/mcpb_test.go`（manifest の tools が `mcpserver.Tools()` と同じか）、リリースノートの「Claude Desktop」とファイルの表の列、README（英語と日本語）、CHANGELOG の Unreleased。
    - ワークフローの形：release.yml は変えず、別のワークフローにした。Release の実行が成功したあと（`workflow_run`。タグは `head_branch` に入る）にリリースのファイルを落とし、`checksums.txt` で確かめてから6つを作り、Linux、Windows（x64）、macOS（Apple シリコン）で起動を確かめてから添付する。手で（`workflow_dispatch`、タグを入れる）既存のリリースにも足せる。PR では最新のリリースのファイルで作って確かめ、成果物 `mcpb` に置くだけ。`.mcpb` は `checksums.txt` に入れない（リリースの途中で書き換えると、プラグインの起動役が読むのとぶつかるため。GitHub が各ファイルの SHA-256 を出す）。
    - 確かめたこと（クラウド）：v0.2.0 のリリースのファイルで6つを作り、Windows 版の manifest と、`server/tsumiki` の実行権限が zip に残ることを見た。Linux 版を `check` で起動し、空白を含む Mod のフォルダで、`tsumiki version`、ツール6つ、`model list` が通り、常駐プロセスが止まることを確かめた。`actionlint`、`go vet ./cmd/tsumiki`、`TestMCPBManifest`（説明を1文字変えると失敗することも）。
+   - PR と CI（nanaios/tsumiki#7）：PR の実行では v0.2.1 のファイルで6つを作り、Linux、Windows（x64）、macOS（Apple シリコン）で `check` が通った。最初の実行では Windows だけ、確かめは通ったあとの後片付けで EBUSY になった（サーバーの入力を閉じる前に、同期の削除が走っていた）。サーバーが終わるのを待ってから消すように直した（`0282f2d`）。ユーザーの選択（「マージして v0.2.1 にも付ける」）で main にマージし（`ea7afd7`）、ワークフローを手で実行して v0.2.1 のリリースに6つの `.mcpb` を付けた。
+   - クラウドのセッションからは、リリースのノートを書き換えられない（API が 403）。v0.2.1 のノートのファイルの表には `.mcpb` の列がない（ファイル自体は Assets にある）。次の版からはノートにも出る。
    - 確かめていないこと：実際の Claude Desktop で入れて使うこと。macOS で Claude Desktop が展開したファイルに quarantine が付くか。
    - 残したこと：Claude Desktop だけの人は `tsumiki init` を実行しにくい（拡張機能の中の `tsumiki` はシェルの PATH にない）。アイコン（ユーザーが決める）。
 
