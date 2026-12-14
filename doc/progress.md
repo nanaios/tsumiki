@@ -1,6 +1,6 @@
 # 実装の進み具合と残りの作業
 
-最終更新：2026-12-07
+最終更新：2026-12-14
 
 設計資料（[spec.md](spec.md)）をもとに実装を進めています。この文書は、続きを始めるときに読むためのメモです。細かい取り決めは [contract.md](contract.md)（英語）にあります。
 
@@ -62,6 +62,7 @@
    - 手順：wip/implementation から main へのプルリクエストで CI（Ubuntu、Windows、macOS）を初めて通し、マージしてから、main に `v0.1.0` のタグを付けます。リリースのワークフロー（`.github/workflows/release.yml`）が6種類のバイナリを作って GitHub Release を公開するので、そのあとでプレリリースの印を付けます。
    - プレリリースにした理由：ゲームでの確認とマーケットプレイスからの導入が、まだだからです。配布したバイナリでこの2つを確かめ、問題がなければプレリリースの印を外します（`gh release edit v0.1.0 --prerelease=false --latest`）。直すところがあれば v0.1.1 などを出します。
    - v0.2.0（2026-12-07）：プラグインが tsumiki を自分で落とす形にして、グラデーション、カメラの追従、見え方タブなどと一緒に、プレリリースとして公開しました（下の14）。マーケットプレイスからの導入は確かめました。ゲームでの確認はまだです。
+   - v0.2.1（2026-12-14）：ポートの取り合いの修正（nanaios/tsumiki#3）を、Latest のリリースとして公開しました（下の16）。
 9. **Claude の作業をカメラで追う**（済み、2026-12-06。ユーザーの依頼。サブエージェントは使わず）：
    - Claude が変えた場所へ 3D ビューのカメラが動く機能を、画面側だけで足しました（Go 側とやり取りの形は変えていません）。決まりと理由は [decisions.md](decisions.md) の「Claude の作業をカメラで追う」、取り決めは contract §14 にあります。
    - 書いたもの：`web/src/viewport/follow.ts`（どこを映し、どう動かすかを決める関数）と `follow.test.ts`（23件）。`controller.ts`（変更を集める、滑らかに動かす、陰の判定、人の操作で止める）、`camera.ts`（`view`、`lens`、`setView`）、`editor.svelte.ts`（`follow`、`followPaused`、`onClaudeChange`）、`types.ts`（`ClaudeChange`、`PaintedRect`、ViewCommand の `follow`）、`LockBand.svelte`（切り替えのボタンと「追従を再開」）、カメラのアイコン、文言。
@@ -126,7 +127,13 @@
    - 原因：v0.1.0 も v0.2.0 もプレリリースだったので、Latest のリリースがなかった。リポジトリの表のページの Releases 欄にはタグの数しか出ず、リリースのページでもファイルの一覧（Assets）がたたまれていた。リリースノートは GitHub が自動で作る2行だけだった。
    - 直したこと：`CHANGELOG.md`（Keep a Changelog の形、英語。0.1.0、0.2.0、Unreleased に #3）、`scripts/release-notes.mjs`（その版の節に、入れ方、OS ごとのファイルの表、チェックサムの確かめ方を添えて出す。節がなければ失敗する）、リリースのワークフロー（ノートを最初に作り、`--notes-file` と `--generate-notes` で出す。後ろに付いた版だけ `--prerelease`）。資料は README（英語と日本語。現状の欄と、リリースの手順）、usage、decisions（「リリースの形」）。
    - 公開済みのリリース：v0.2.0 のノートを新しい形に書き直し（GitHub が作った「What's Changed」はそのまま後ろに残した）、プレリリースの印を外して Latest にした。v0.1.0 もノートだけ書き直し、プレリリースのまま残した。内蔵ブラウザで、表のページの Releases 欄に「Tsumiki v0.2.0 Latest」が出ること、リリースのページでノートとファイルの一覧（名前、大きさ、SHA-256）が開いて出ることを確かめた。
-   - 確かめていないこと：新しいワークフローで実際にリリースを出すこと（次の版のタグのとき）。手元では、ノートの出力、節がないときの失敗、プレリリースの切り替えの bash の部分を確かめた。YAML の文法は目で確かめた（手元に YAML のパーサーがなかった）。
+   - 確かめていないこと：新しいワークフローで実際にリリースを出すこと（次の版のタグのとき。v0.2.1 で確かめた。16）。手元では、ノートの出力、節がないときの失敗、プレリリースの切り替えの bash の部分を確かめた。YAML の文法は目で確かめた（手元に YAML のパーサーがなかった）。
+16. **v0.2.1 のリリース**（済み、2026-12-14。ユーザーの依頼「それやっといて」。サブエージェントは使わず）：
+   - 中身：nanaios/tsumiki#3（常駐プロセスの起動中にポートを取られたら、別のポートへ移して起動し直す）だけです。CHANGELOG の Unreleased にあった #3 の節を、そのまま `[0.2.1] - 2026-12-14` にしました。
+   - 手順：クラウドのセッション（claude.ai のプロジェクト）で、wip/implementation（`a89bada`）から作ったブランチ `claude/project-thread-jzqw5n` に、版を 0.2.1 に上げるコミット `634767e`（`plugin.json`、CHANGELOG、README と usage の現状の欄）を積み、main へのプルリクエスト nanaios/tsumiki#5 を出した。CI（Ubuntu、Windows、macOS、Web）が通ってから、マージコミットでマージした（main = `64d1992`）。main の CI も通ってから、注釈付きのタグ `v0.2.1`（「Tsumiki v0.2.1」）を付けて push した。公開の前に、ユーザーに「ok」をもらった。
+   - タグの push：クラウドのセッションからは、タグの git push も、GitHub の API でタグを作ること（`git/tags`）も拒まれた（作業ブランチにしか書けない）。そこで、ユーザーの PC の手元の複製（`C:\Users\nanai\Programs\tsumiki`）から Remote Control で push した。PC で変わったのは `git fetch` とタグだけで、作業ツリーと wip/implementation はそのまま。
+   - 結果：新しい形のリリースのワークフローの初めての実行は、版の確かめ、ノートの作成、テストを含めて1回で通った。「Tsumiki v0.2.1」が Latest になり、ノートは CHANGELOG の 0.2.1 の節、入れ方、ファイルの表、GitHub の「What's Changed」（#3、#4、#5）の順に出た。6種類のバイナリと `checksums.txt` が付いた。クラウドで Linux（amd64）のファイルを落とし、`checksums.txt` と合うことと、`tsumiki version` が `tsumiki 0.2.1` を返すことを確かめた。
+   - 確かめていないこと：v0.2.1 のプラグインをマーケットプレイスから入れて動かすこと。ゲームでの確認（変わらず）。
 
 ## 第5組で確かめたこと
 
@@ -181,6 +188,7 @@ Claude デスクトップアプリに入っている Claude Code（claude.exe 2.
 
 これからの担当への申し送りです。
 
+- **リリースのタグとブランチ**（2026-12-14）：クラウドのセッションからは、決められた作業ブランチにしか書けず、タグを作れません（git も GitHub の API も拒まれる）。リリースのタグは、ユーザーの PC の手元の複製から push します（Remote Control）。v0.2.1 の版上げ（`634767e`）とその記録は、ブランチ `claude/project-thread-jzqw5n` から main にマージしました。wip/implementation にまだ入っていなければ、続きを始める前に `git merge --ff-only origin/claude/project-thread-jzqw5n` で早送りしてください（このブランチは wip/implementation の先にまっすぐ続いています）。
 - **server からつなぎの段階へ**：`internal/webui/ui/dist` は git の管理外です。画面を変えたら `npm run build` をやり直してから Go のバイナリを作ってください（e2e テストのバイナリにも、そのとき dist にある画面が入ります）。
 - **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。Claude の変更は `editor.onClaudeChange` で 3D ビューに届き、`follow.ts` がカメラの動きを決めます（ViewCommand の `follow` で、最後の変更を映し直します）。
 - **relay と CLI の動き**：
