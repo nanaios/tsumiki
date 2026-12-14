@@ -131,7 +131,7 @@
 16. **v0.2.1 のリリース**（済み、2026-12-14。ユーザーの依頼「それやっといて」。サブエージェントは使わず）：
    - 中身：nanaios/tsumiki#3（常駐プロセスの起動中にポートを取られたら、別のポートへ移して起動し直す）だけです。CHANGELOG の Unreleased にあった #3 の節を、そのまま `[0.2.1] - 2026-12-14` にしました。
    - 手順：クラウドのセッション（claude.ai のプロジェクト）で、wip/implementation（`a89bada`）から作ったブランチ `claude/project-thread-jzqw5n` に、版を 0.2.1 に上げるコミット `634767e`（`plugin.json`、CHANGELOG、README と usage の現状の欄）を積み、main へのプルリクエスト nanaios/tsumiki#5 を出した。CI（Ubuntu、Windows、macOS、Web）が通ってから、マージコミットでマージした（main = `64d1992`）。main の CI も通ってから、注釈付きのタグ `v0.2.1`（「Tsumiki v0.2.1」）を付けて push した。公開の前に、ユーザーに「ok」をもらった。
-   - タグの push：クラウドのセッションからは、タグの git push も、GitHub の API でタグを作ること（`git/tags`）も拒まれた（作業ブランチにしか書けない）。そこで、ユーザーの PC の手元の複製（`C:\Users\nanai\Programs\tsumiki`）から Remote Control で push した。PC で変わったのは `git fetch` とタグだけで、作業ツリーと wip/implementation はそのまま。
+   - タグの push：クラウドのセッションからは、タグの git push も、GitHub の API でタグを作ること（`git/tags`）も拒まれた。そこで、ユーザーの PC の手元の複製（`C:\Users\nanai\Programs\tsumiki`）から Remote Control で push した。PC で変わったのは `git fetch` とタグだけで、作業ツリーと wip/implementation はそのまま。
    - 結果：新しい形のリリースのワークフローの初めての実行は、版の確かめ、ノートの作成、テストを含めて1回で通った。「Tsumiki v0.2.1」が Latest になり、ノートは CHANGELOG の 0.2.1 の節、入れ方、ファイルの表、GitHub の「What's Changed」（#3、#4、#5）の順に出た。6種類のバイナリと `checksums.txt` が付いた。クラウドで Linux（amd64）のファイルを落とし、`checksums.txt` と合うことと、`tsumiki version` が `tsumiki 0.2.1` を返すことを確かめた。
    - 確かめていないこと：v0.2.1 のプラグインをマーケットプレイスから入れて動かすこと。ゲームでの確認（変わらず）。
 
@@ -188,7 +188,7 @@ Claude デスクトップアプリに入っている Claude Code（claude.exe 2.
 
 これからの担当への申し送りです。
 
-- **リリースのタグとブランチ**（2026-12-14）：クラウドのセッションからは、決められた作業ブランチにしか書けず、タグを作れません（git も GitHub の API も拒まれる）。リリースのタグは、ユーザーの PC の手元の複製から push します（Remote Control）。v0.2.1 の版上げ（`634767e`）とその記録は、ブランチ `claude/project-thread-jzqw5n` から main にマージしました。wip/implementation にまだ入っていなければ、続きを始める前に `git merge --ff-only origin/claude/project-thread-jzqw5n` で早送りしてください（このブランチは wip/implementation の先にまっすぐ続いています）。
+- **リリースのタグとブランチ**（2026-12-14）：クラウドのセッションからは、タグを作れません（タグの git push も、GitHub の API の `git/tags` も拒まれる）。リリースのタグは、ユーザーの PC の手元の複製から push します（Remote Control）。ブランチの push は、決められた作業ブランチのほか、wip/implementation への早送りも通りました。v0.2.1 の版上げ（`634767e`）とその記録は、ブランチ `claude/project-thread-jzqw5n` から main にマージし（#5、#6）、wip/implementation も同じところへ早送りしました（ユーザーの依頼）。
 - **server からつなぎの段階へ**：`internal/webui/ui/dist` は git の管理外です。画面を変えたら `npm run build` をやり直してから Go のバイナリを作ってください（e2e テストのバイナリにも、そのとき dist にある画面が入ります）。
 - **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。Claude の変更は `editor.onClaudeChange` で 3D ビューに届き、`follow.ts` がカメラの動きを決めます（ViewCommand の `follow` で、最後の変更を映し直します）。
 - **relay と CLI の動き**：
