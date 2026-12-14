@@ -149,30 +149,40 @@ async function check(file) {
     if (existsSync(join(mod, '.tsumiki')) && existsSync(exe)) {
       spawnSync(exe, ['stop'], { cwd: mod, env: { ...process.env, TSUMIKI_HOME: join(tmp, 'home') }, stdio: 'inherit' });
     }
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    try {
+      rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    } catch (err) {
+      // Keep the check's own result; a leftover temporary folder is harmless.
+      console.warn(`mcpb.mjs: could not remove ${tmp}: ${err.message}`);
+    }
   }
 }
 
 // talk speaks MCP with the server on stdio: initialize, tools/list and the
-// call model {action: list}.
+// call model {action: list}. Then it closes the server's input, as Claude
+// Desktop does to stop a server, and waits until the server has exited (on
+// Windows its folder cannot be removed while it runs).
 function talk(command, args, env, cwd) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(command, args, { env, cwd, stdio: ['pipe', 'pipe', 'inherit'] });
-    const timer = setTimeout(() => {
+    let tools, result, failure;
+    const stop = (err) => {
+      failure ??= err;
       child.kill();
-      reject(new Error('the server did not answer within 60 seconds'));
-    }, 60_000);
+    };
+    const timer = setTimeout(
+      () => stop(new Error(result ? 'the server did not exit within 60 seconds of its input closing' : 'the server did not answer within 60 seconds')),
+      60_000,
+    );
     const send = (msg) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
-    let tools;
-    let done = false;
     createInterface({ input: child.stdout }).on('line', (line) => {
       let msg;
       try {
         msg = JSON.parse(line);
       } catch {
-        return reject(new Error(`the server wrote something other than JSON to stdout: ${line}`));
+        return stop(new Error(`the server wrote something other than JSON to stdout: ${line}`));
       }
-      if (msg.error) return reject(new Error(`the server answered request ${msg.id} with ${JSON.stringify(msg.error)}`));
+      if (msg.error) return stop(new Error(`the server answered request ${msg.id} with ${JSON.stringify(msg.error)}`));
       if (msg.id === 1) {
         send({ method: 'notifications/initialized' });
         send({ id: 2, method: 'tools/list' });
@@ -180,16 +190,19 @@ function talk(command, args, env, cwd) {
         tools = msg.result.tools;
         send({ id: 3, method: 'tools/call', params: { name: 'model', arguments: { action: 'list' } } });
       } else if (msg.id === 3) {
-        clearTimeout(timer);
-        done = true;
+        result = { tools, list: msg.result };
         child.stdin.end();
-        resolvePromise({ tools, list: msg.result });
       }
     });
-    child.on('error', reject);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
     child.on('exit', (code) => {
       clearTimeout(timer);
-      if (!done) reject(new Error(`the server exited (${code}) before it answered`));
+      if (failure) reject(failure);
+      else if (result) resolvePromise(result);
+      else reject(new Error(`the server exited (${code}) before it answered`));
     });
     send({
       id: 1,
