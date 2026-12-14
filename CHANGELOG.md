@@ -4,6 +4,8 @@ All notable changes to Tsumiki. The format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+
 ### Fixed
 
 - When another program takes the workspace's port while the resident process is starting, the relay now moves the workspace to a new port and starts the process once more, instead of failing with `INTERNAL` ([#3](https://github.com/nanaios/tsumiki/pull/3)).
@@ -41,6 +43,7 @@ First release (pre-release).
 - Entity models (Box UV), block and item models (per-face UV) for Minecraft Java 1.21.x, NeoForge and Fabric; Blockbench-compatible `.bbmodel` files with PNG textures, and JSON export of block and item models.
 - The `tsumiki` CLI (`init`, `mcp`, `serve`, `open`, `status`, `stop`) and a Claude Code plugin.
 
-[Unreleased]: https://github.com/nanaios/tsumiki/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/nanaios/tsumiki/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/nanaios/tsumiki/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/nanaios/tsumiki/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nanaios/tsumiki/releases/tag/v0.1.0
