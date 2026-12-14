@@ -1,0 +1,69 @@
+{
+  "manifest_version": "0.3",
+  "name": "tsumiki",
+  "display_name": "Tsumiki",
+  "version": "0.0.0",
+  "description": "Build and edit Minecraft Java entity, block and item models with Claude while you watch and edit them in the browser.",
+  "long_description": "Tsumiki is a Minecraft Java model editor that Claude and you edit together. Claude shapes and paints the models with six MCP tools; you watch every change, and edit yourself, in an editor page in the browser. Models are saved as Blockbench .bbmodel files, and block and item models are exported as the game's JSON models.\n\nChoose the root folder of your mod (the one with build.gradle) in the extension's settings. That folder needs a Tsumiki workspace: run `tsumiki init` there once (with the Claude Code plugin, or the program from the release). This extension holds the tsumiki program of its version, so it downloads nothing.",
+  "author": {
+    "name": "nanaios",
+    "url": "https://github.com/nanaios"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nanaios/tsumiki"
+  },
+  "homepage": "https://github.com/nanaios/tsumiki",
+  "documentation": "https://github.com/nanaios/tsumiki#readme",
+  "support": "https://github.com/nanaios/tsumiki/issues",
+  "license": "MIT",
+  "keywords": ["minecraft", "model", "bbmodel", "blockbench", "neoforge", "fabric"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/tsumiki",
+    "mcp_config": {
+      "command": "${__dirname}/server/tsumiki",
+      "args": ["mcp"],
+      "env": {
+        "TSUMIKI_WORKSPACE": "${user_config.workspace}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "model",
+      "description": "List, create, select, save, export and inspect models, and manage the edit lock. Start here: action list, then select (or new)."
+    },
+    {
+      "name": "query",
+      "description": "Read the selected model: outline (default; one line per part), element (JSON of parts), selection (what the human selected), textures, uv_layout."
+    },
+    {
+      "name": "edit",
+      "description": "Change the model's groups and cubes, and its display settings, with a batch of ops (atomic, one undo step). Ops: add_group, add_cube, delete, duplicate, set, reparent, mirror_copy, auto_uv, set_model, set_display; see help edit.ops."
+    },
+    {
+      "name": "texture",
+      "description": "Create, paint and read textures with a batch of ops (atomic, one undo step): create, resize, palette, pixels, rect, line, flood_fill, paint_face, read_region; see help texture.ops."
+    },
+    {
+      "name": "render",
+      "description": "Render the model, its texture or its UV layout to a PNG image (up to 768 px; view sheet shows four views at once) to check your work after every step."
+    },
+    {
+      "name": "help",
+      "description": "Detailed documentation by topic (workflow, coords, kinds, edit.ops, texture.ops, uv, lock, errors, export, ...). Call without a topic for the list."
+    }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"]
+  },
+  "user_config": {
+    "workspace": {
+      "type": "directory",
+      "title": "Mod folder",
+      "description": "The root folder of your mod (the one with build.gradle), where `tsumiki init` made the .tsumiki folder. Tsumiki reads and writes models only inside it.",
+      "required": true
+    }
+  }
+}

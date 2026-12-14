@@ -4,6 +4,10 @@ All notable changes to Tsumiki. The format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Added
+
+- **Claude Desktop extensions.** Releases get a `.mcpb` file per system that installs Tsumiki in Claude Desktop; you choose the mod folder in the extension's settings, and the extension holds the `tsumiki` program of its version. A new workflow (`.github/workflows/mcpb.yml`) packs them from the release's programs, starts each one the way Claude Desktop does on Linux, Windows and macOS, and attaches them to the release. It can also add them to a release that already exists.
+
 ## [0.2.1] - 2026-12-14
 
 ### Fixed

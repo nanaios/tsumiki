@@ -28,6 +28,10 @@ Claude Code の中で次の2行を実行します。
 
 これだけで使えます。プラグインには MCP サーバーと、Claude にツールの使い方を教えるスキルが入っています。初めて使うとき、プラグインと同じ版の `tsumiki` を [Releases](https://github.com/nanaios/tsumiki/releases) から `~/.tsumiki/bin/` に落とし、リリースの `checksums.txt` で確かめます。Claude がシェルで実行するコマンドからも `tsumiki` が使えるようになります。新しい版は `/plugin marketplace update tsumiki` で入ります。
 
+### Claude Desktop の拡張機能で入れる
+
+v0.2.1 以降の [Releases](https://github.com/nanaios/tsumiki/releases) には、OS ごとの Claude Desktop の拡張機能（`.mcpb`）があります。多くの Windows の PC は `windows_amd64`、Apple シリコンの Mac は `darwin_arm64`、Intel の Mac は `darwin_amd64` です。Claude Desktop で開き（ダブルクリックするか、Settings > Extensions > Advanced settings > Install Extension…）、拡張機能の設定で Mod のルートフォルダを選びます。拡張機能にはその版の `tsumiki` が入っているので、何も落としません。そのフォルダには Tsumiki のワークスペースが要ります。先に一度、そのフォルダで `tsumiki init` を実行してください（プラグインか、リリースのファイルの `tsumiki` で）。1つの拡張機能で扱える Mod のフォルダは一度に1つです。別の Mod を扱うときは、設定でフォルダを変えます。拡張機能は、まだ Claude Desktop で試していません。
+
 ### プラグインを使わずに入れる
 
 [Releases](https://github.com/nanaios/tsumiki/releases) から自分の OS 用のファイルを落とし、`tsumiki`（Windows では `tsumiki.exe`）を PATH の通ったフォルダに置いて、プロジェクトの `.mcp.json` に次を書きます（ポートも秘密情報も入りません。`tsumiki init --mcp-json` でも書き込めます）。ほかの MCP クライアントも同じコマンドで使えます。

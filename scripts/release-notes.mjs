@@ -30,13 +30,15 @@ const section = lines.slice(start + 1, end).join('\n').trim();
 
 const base = `https://github.com/${repo}/releases/download/v${version}`;
 const file = (name) => `[\`${name}\`](${base}/${name})`;
+// The archives come from the release workflow; the Claude Desktop extensions
+// (.mcpb) are added by the Desktop extensions workflow a few minutes later.
 const systems = [
-  ['Windows (x64)', 'windows_amd64.zip'],
-  ['Windows (Arm)', 'windows_arm64.zip'],
-  ['macOS (Apple silicon)', 'darwin_arm64.tar.gz'],
-  ['macOS (Intel)', 'darwin_amd64.tar.gz'],
-  ['Linux (x64)', 'linux_amd64.tar.gz'],
-  ['Linux (Arm)', 'linux_arm64.tar.gz'],
+  ['Windows (x64)', 'windows_amd64', '.zip'],
+  ['Windows (Arm)', 'windows_arm64', '.zip'],
+  ['macOS (Apple silicon)', 'darwin_arm64', '.tar.gz'],
+  ['macOS (Intel)', 'darwin_amd64', '.tar.gz'],
+  ['Linux (x64)', 'linux_amd64', '.tar.gz'],
+  ['Linux (Arm)', 'linux_arm64', '.tar.gz'],
 ];
 
 const notes = `${section}
@@ -54,13 +56,15 @@ To update an installed plugin: \`/plugin marketplace update tsumiki\`.
 
 **Without the plugin.** Download the file for your system, unpack it and put \`tsumiki\` (\`tsumiki.exe\` on Windows) on your \`PATH\`. Then see the [README](https://github.com/${repo}#readme) for connecting Claude Code or another MCP client.
 
+**Claude Desktop.** Download the \`.mcpb\` file for your system and open it with Claude Desktop (double-click it, or Settings > Extensions > Advanced settings > Install Extension…), then choose your mod's root folder in the extension's settings. That folder needs a Tsumiki workspace: run \`tsumiki init\` there once.
+
 ## Files
 
-| System | File |
-| --- | --- |
-${systems.map(([system, suffix]) => `| ${system} | ${file(`tsumiki_${version}_${suffix}`)} |`).join('\n')}
-| SHA-256 checksums | ${file('checksums.txt')} |
+| System | Program | Claude Desktop extension |
+| --- | --- | --- |
+${systems.map(([system, target, ext]) => `| ${system} | ${file(`tsumiki_${version}_${target}${ext}`)} | ${file(`tsumiki_${version}_${target}.mcpb`)} |`).join('\n')}
+| SHA-256 checksums | ${file('checksums.txt')} | |
 
-Each archive holds the \`tsumiki\` program, \`LICENSE\`, \`README.md\`, \`README.ja.md\` and \`THIRD_PARTY_NOTICES.md\`. To check a download, compare its SHA-256 with its line in \`checksums.txt\`: \`sha256sum <file>\` (Linux), \`shasum -a 256 <file>\` (macOS) or \`Get-FileHash <file>\` (Windows PowerShell). The program is not signed: if macOS refuses to open it, run \`xattr -d com.apple.quarantine tsumiki\`.
+Each archive holds the \`tsumiki\` program, \`LICENSE\`, \`README.md\`, \`README.ja.md\` and \`THIRD_PARTY_NOTICES.md\`; each extension holds the same files and its \`manifest.json\`. To check an archive, compare its SHA-256 with its line in \`checksums.txt\` (GitHub also shows the SHA-256 of every file, the extensions included, under Assets): \`sha256sum <file>\` (Linux), \`shasum -a 256 <file>\` (macOS) or \`Get-FileHash <file>\` (Windows PowerShell). The program is not signed: if macOS refuses to open it, run \`xattr -d com.apple.quarantine tsumiki\`.
 `;
 process.stdout.write(notes);
