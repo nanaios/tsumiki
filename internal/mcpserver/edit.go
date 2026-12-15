@@ -95,7 +95,8 @@ func (c *call) render(a RenderArgs) *mcp.CallToolResult {
 		return errorResult(m.ID, err)
 	}
 	// The editors turn their camera to what Claude looks at.
-	if yaw, pitch, ok := render.Camera(m.Kind, n); ok {
+	yaw, pitch, angled := render.Camera(m.Kind, n)
+	if angled {
 		d.Rendered(c.actor(), core.RenderView{View: n.View, Yaw: yaw, Pitch: pitch})
 	}
 	view := n.View
@@ -113,8 +114,12 @@ func (c *call) render(a RenderArgs) *mcp.CallToolResult {
 	if len(n.Highlight) > 0 {
 		text += ", highlighted " + strings.Join(n.Highlight, " ")
 	}
-	return &mcp.CallToolResult{Content: []mcp.Content{
-		&mcp.TextContent{Text: text},
-		&mcp.ImageContent{Data: png, MIMEType: "image/png"},
-	}}
+	return &mcp.CallToolResult{
+		Content: []mcp.Content{
+			&mcp.TextContent{Text: text},
+			&mcp.ImageContent{Data: png, MIMEType: "image/png"},
+		},
+		// For the in-chat viewer; only MCP Apps hosts get it (apps.go).
+		StructuredContent: newRenderInfo(m, n.View, n.Show, yaw, pitch, angled),
+	}
 }

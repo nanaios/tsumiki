@@ -1,6 +1,6 @@
 # 実装の進み具合と残りの作業
 
-最終更新：2026-12-14
+最終更新：2026-12-15
 
 設計資料（[spec.md](spec.md)）をもとに実装を進めています。この文書は、続きを始めるときに読むためのメモです。細かい取り決めは [contract.md](contract.md)（英語）にあります。
 
@@ -143,6 +143,13 @@
    - クラウドのセッションからは、リリースのノートを書き換えられない（API が 403）。v0.2.1 のノートのファイルの表には `.mcpb` の列がない（ファイル自体は Assets にある）。次の版からはノートにも出る。
    - 確かめていないこと：実際の Claude Desktop で入れて使うこと。macOS で Claude Desktop が展開したファイルに quarantine が付くか。
    - 残したこと：Claude Desktop だけの人は `tsumiki init` を実行しにくい（拡張機能の中の `tsumiki` はシェルの PATH にない）。アイコン（ユーザーが決める）。
+18. **チャットの中のビューア（MCP Apps）**（済み、2026-12-15。ユーザーの依頼「MCP Apps という便利な機能があるらしい。調べて、実装できそうなら実装して PR を出して」。サブエージェントは使わず）：
+   - MCP Apps（MCP の拡張 `io.modelcontextprotocol/ui`、仕様 2026-01-26）に対応した。Claude Desktop などの対応したアプリでは、`render` の結果がマウスで回せる 3D のビューとしてチャットに出る。会話でいちばん新しいビューは、アプリ専用のツール `viewer` でモデルを読み直して Claude の変更を映し、古いビューはその `render` の画像を出す。Claude Code などの描かないアプリには、ツール6つと結果が今までと同じに見える。決まりと理由は [decisions.md](decisions.md) の「チャットの中のビューア」、取り決めは contract §7.1。
+   - 書いたもの：Go は `internal/mcpserver/apps.go`（リソース、`viewer` ツール、拡張を宣言しないクライアントから隠す門、`render` の `structuredContent`）、`Document.Generation`、`webui.Viewer`、中継役（`AppTools` と門、常駐プロセスへは拡張を宣言）。テストは `apps_test.go` と `relay_test.go` の `TestAppsThroughTheRelay`。画面は `web/src/viewer/`（`bridge.ts` はホストとのやり取り、`state.ts` は結果の読み取りと、どのビューを生かすかの選び方と間隔、`scene.ts` はエディタの 3D の部品を使う描画、`main.ts`、`strings.ts`、`viewer.css`）、`web/viewer.html`、`web/vite.viewer.config.ts`（1つの HTML にまとめる）、テスト `bridge.test.ts`、`state.test.ts`。`npm run build` が `viewer.html` も作る。
+   - 確かめたこと：`go vet ./...`、`go test -race ./...`（e2e を含む）、`vitest`（384件）、`svelte-check`（エラーも警告も0件）が通る。公式の SDK（`@modelcontextprotocol/ext-apps` 2.0.4）のホスト側（AppBridge）を使い捨てのページに置き、ヘッドレスの Chromium で、ビルドしたバイナリの中継役（`tsumiki mcp`）とつないで確かめた：拡張を宣言するとツールが7つ、`render` と `viewer` の `_meta`、リソースの MIME が正しい。ビューがライブになり、`render` をし直さなくても塗った変更が映る。2つ目の `render` のビューがライブになり、1つ目は「このときの画像」に変わる。エディタを開く（`http://127.0.0.1:<ポート>/?model=...`）、全画面の求めがホストに届く。高さの知らせが届く。既定の CSP で違反もコンソールのエラーもない。
+   - 確かめていないこと：実際の Claude Desktop での表示と動き（クラウドのセッションからは動かせない）。Claude Desktop の拡張機能（.mcpb）からの表示。
+   - サイドパネル（同じ日、ユーザーの依頼「サイドにあるほうが見やすい」）：リソースに `preferredDisplayMode: "fullscreen"` を付け、Claude では `render` のたびにビューが会話の横のサイドパネルに開くようにした。ボタンは「広げる」と「会話に戻す」。幅 480px より狭いときは、状態とボタンをそれぞれ1行にする。同じホスト役で、幅 340px のパネルを再現して確かめた（広げる、ドラッグとホイール、3つ目の `render` でパネルのビューが「このときの画像」になり「会話に戻す」が残る、戻すと inline）。サイドパネルが使えるのは、チャットと Cowork が一つになった画面の会話だけ（Claude の説明書）。実物ではまだ確かめていない。
+   - 残したこと：ビューの単色表示の色は Go の `render` と少し違う（エディタの単色表示と同じ）。ビューで `highlight` を使うこと。
 
 ## 第5組で確かめたこと
 
@@ -199,6 +206,7 @@ Claude デスクトップアプリに入っている Claude Code（claude.exe 2.
 
 - **リリースのタグとブランチ**（2026-12-14）：クラウドのセッションからは、決められた作業ブランチにしか書けず、タグを作れません（git も GitHub の API も拒まれる）。リリースのタグは、ユーザーの PC の手元の複製から push します（Remote Control）。v0.2.1 の版上げ（`634767e`）とその記録は、ブランチ `claude/project-thread-jzqw5n` から main にマージしました。wip/implementation にまだ入っていなければ、続きを始める前に `git merge --ff-only origin/claude/project-thread-jzqw5n` で早送りしてください（このブランチは wip/implementation の先にまっすぐ続いています）。
 - **server からつなぎの段階へ**：`internal/webui/ui/dist` は git の管理外です。画面を変えたら `npm run build` をやり直してから Go のバイナリを作ってください（e2e テストのバイナリにも、そのとき dist にある画面が入ります）。
+- **チャットの中のビューア（MCP Apps）を試す**：Claude Code は MCP Apps を描かないので、Claude Code では何も変わりません。実物は Claude Desktop で、`tsumiki mcp` をつなぐ（.mcpb の拡張機能か `claude_desktop_config.json`）と見られます。手元で確かめるときは、公式の SDK `@modelcontextprotocol/ext-apps` の `AppBridge`（ホスト側）を使い捨てのページに置き、MCP クライアント（拡張を `capabilities.extensions` で宣言する）で中継役とつなぎ、リソースの HTML を既定の CSP 付きの iframe（`sandbox="allow-scripts allow-same-origin"`）に入れます。拡張を宣言しないクライアントには、ビューアに関わるものは何も見えません（宣言の有無を取り違えると、何も出ないように見えます）。`viewer.html` がビルドされていないときも同じです。
 - **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。Claude の変更は `editor.onClaudeChange` で 3D ビューに届き、`follow.ts` がカメラの動きを決めます（ViewCommand の `follow` で、最後の変更を映し直します）。
 - **relay と CLI の動き**：
   - 中継役は、常駐プロセスの PID が変わったとき（再起動）と、選んでいたはずなのに NO_MODEL_SELECTED が返ったとき（セッションを持たない新しいプロトコルで再起動に気づけなかったとき）に、最後に選んだモデルを黙って選び直してから呼び出しをやり直します。

@@ -6,14 +6,19 @@ import { _tables, hasKey, t } from './i18n';
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-/** Source files of the editor (not tests), relative to src/. */
+/**
+ * Source files of the editor (not tests), relative to src/. The in-chat
+ * viewer (src/viewer/) is left out: it has its own typed string table.
+ */
 function sources(): { name: string; text: string }[] {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const out: { name: string; text: string }[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir)) {
       const p = join(dir, entry);
-      if (statSync(p).isDirectory()) walk(p);
+      if (statSync(p).isDirectory()) {
+        if (p !== join(root, 'viewer')) walk(p);
+      }
       else if (/\.(ts|svelte)$/.test(entry) && !entry.endsWith('.test.ts')) {
         out.push({ name: p.slice(root.length), text: readFileSync(p, 'utf8') });
       }

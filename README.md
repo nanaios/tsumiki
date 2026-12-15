@@ -9,6 +9,7 @@ Tsumiki (積み木, "building blocks") is a model editor for Minecraft: Java Edi
 ## Features
 
 - **Operated through MCP.** Six coarse-grained tools (`model`, `query`, `edit`, `texture`, `render`, `help`). Tool results are summaries and diffs, and detailed docs are loaded only when needed, so they take little of the model's context.
+- **The model in the chat.** In apps that render MCP Apps, such as Claude Desktop (not Claude Code), each `render` shows up as a 3D view you can turn with the mouse, next to the conversation in Claude's side panel, and the newest one follows Claude's changes live.
 - **Blockbench-like editing.** Outliner, 3D viewport with move/resize/rotate/pivot handles, properties panel, undo/redo, and Blockbench's default shortcuts. Tsumiki copies the feel of Blockbench, not its code.
 - **Texture painting.** Paint in a 2D UV editor or directly on the 3D model (pen, eraser, fill, eyedropper, line, rectangle). Claude can paint whole faces or individual pixels.
 - **One editor at a time.** Each model has one lock. While Claude holds it, you can only watch; while you hold it, Claude has to wait. You can take the lock back at any time after a confirmation dialog.

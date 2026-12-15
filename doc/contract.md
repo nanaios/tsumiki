@@ -62,7 +62,7 @@ Claude Code ──stdio──> tsumiki mcp (relay) ──HTTP /mcp (token, Tsumi
                                                                                      v
 Browser editor (Svelte+three.js) ──WebSocket /ws──> tsumiki serve (resident process, one per workspace)
                                                      ├─ internal/server   HTTP, WS, /api, static, security
-                                                     ├─ internal/mcpserver six MCP tools
+                                                     ├─ internal/mcpserver six MCP tools (+ the in-chat viewer, §7.1)
                                                      ├─ internal/core     Manager / Document: locks, history, op log, events
                                                      ├─ internal/ops      edit operations
                                                      ├─ internal/paint    texture operations
@@ -301,7 +301,8 @@ camera) is always allowed, and so are save and export (they need no lock).
 ## 7. MCP tools (`internal/mcpserver`)
 
 Server name `tsumiki`, version = build version. Six tools, short
-descriptions (details only via `help`). Every tool result about a model
+descriptions (details only via `help`); MCP Apps hosts also get the
+app-only `viewer` tool (§7.1). Every tool result about a model
 starts with `[<model id>] `. Errors are tool results with `isError: true`
 and text `[<model>] <CODE>: <message>` (+ optional lines; last line
 `next: <what to do>` from the spec's error table). Connection key: header
@@ -380,7 +381,9 @@ Tool input schemas (all fields optional unless noted; use Go structs with
   (not show uv) tells the editors its camera:
   `Document.Rendered(actor, core.RenderView{View, Yaw, Pitch})` →
   `EventRender`, with the angles from `render.Camera` (the sheet: its first
-  view, iso). It changes nothing (no revision, no history).
+  view, iso). It changes nothing (no revision, no history). The tool's
+  `_meta` links it to the in-chat viewer and, for MCP Apps hosts only, the
+  result carries `structuredContent` (§7.1).
 - `help`: `topic`. Topics: `workflow`, `quality`, `coords`, `kinds`,
   `model`, `query`, `edit`, `edit.ops`, `display`, `texture`, `texture.ops`,
   `render`, `uv`, `lock`, `errors`, `export`, `export.json`, `export.java`,
@@ -401,6 +404,84 @@ list/select or new; read `help` topics `workflow` and `quality` once;
 check the work with `render` (view `sheet`) after every step; units are
 pixels (16 = 1 block), Y up, front faces north (-Z); use short IDs; label
 edits (shown to the human); save when done.
+
+### 7.1 MCP Apps: the in-chat viewer (`internal/mcpserver/apps.go`, `web/src/viewer`)
+
+MCP Apps is the MCP extension `io.modelcontextprotocol/ui` (spec
+2026-01-26, <https://github.com/modelcontextprotocol/ext-apps>). A host
+that renders it (Claude Desktop and claude.ai do; Claude Code does not)
+shows a tool's result as the HTML of the `ui://` resource that the tool's
+`_meta.ui.resourceUri` names, in a sandboxed iframe in the chat, and the
+HTML talks to the host with JSON-RPC over `postMessage`.
+
+- **What Tsumiki shows:** every `render` result becomes a view of the
+  model that the human can turn with the mouse (three.js, the editor's
+  scene code). The newest view in the conversation is live: it reads the
+  model again when it changes. Older views stop and show the PNG of their
+  render (`このときの画像`). The view opens the editor (`ui/open-link`) and
+  expands (`ui/request-display-mode` `fullscreen`, button 「広げる」; back
+  with 「会話に戻す」, which stays on a superseded view) when the host offers
+  those. Claude shows a `fullscreen` view in its side panel next to the
+  conversation (full screen only where the panel can't open), and opens
+  each new view there by itself (`preferredDisplayMode`, below); a new
+  view of the same server replaces the panel's view, which returns inline.
+- **Who sees it (the gate):** `AddApps(srv, viewer)` registers the
+  resource and a receiving middleware. A client that does not declare
+  `capabilities.extensions["io.modelcontextprotocol/ui"].mimeTypes ∋
+  "text/html;profile=mcp-app"` (from `initialize`, or from the request's
+  `_meta` in protocol 2026-07-28: `req.ClientCapabilities()`), or any
+  client when `viewer()` is nil (the viewer has not been built), gets
+  exactly the six tools as before: `tools/list` drops `viewer` and the
+  `ui` keys of `_meta`, `tools/call` drops `structuredContent` and answers
+  `viewer` with INVALID_OP `unknown tool "viewer"`, `resources/list`
+  drops `ui://` resources. Reason: a text-only host may give
+  `structuredContent` to the model in place of the text (Claude Code does).
+- **`render`:** `Tool.Meta = {"ui": {"resourceUri": "ui://tsumiki/viewer.html"},
+  "ui/resourceUri": "ui://tsumiki/viewer.html"}` (the flat key is the older
+  form). Result `structuredContent`: `{"model", "kind", "view", "show",
+  "yaw", "pitch", "at", "seq"}` — yaw/pitch only for a 3D view (the angles
+  of `render.Camera`), `at` Unix ms and `seq` a per-process counter (they
+  order the views; the newest is live).
+- **Resource** `ui://tsumiki/viewer.html`, MIME `text/html;profile=mcp-app`,
+  content `_meta: {"ui": {"prefersBorder": true, "preferredDisplayMode":
+  "fullscreen"}}` (`preferredDisplayMode` is Claude's extension, not in the
+  spec: open in the side panel without a click), no `csp` (one
+  self-contained file that needs no network: the host's default policy).
+  The text is `webui.Viewer()`, i.e. `internal/webui/ui/dist/viewer.html`
+  (not served over HTTP).
+- **`viewer` tool** (app-only: `_meta.ui.visibility: ["app"]`, read-only):
+  `model` (req), `since`. Reads the model with `Manager.Get` only — no
+  `ClaimLockLost`, no `Touch`: the view shares Claude's connection and
+  must neither take Claude's LOCK_LOST notice nor keep Claude's lock
+  alive. Result text `[id] rev N` (or `[id] rev N (unchanged)`), and
+  `structuredContent` `{"model", "version", "rev", "doc" (model.Doc),
+  "textures" ({id: base64 PNG}), "lock" ({"holder", "label"}), "saved",
+  "editor" (URL)}`. `version` is `<generation>.<rev>`, where the
+  generation (`Document.Generation()`, random per load) tells a reloaded
+  model apart; when `since` equals it the result is
+  `{"model", "version", "rev", "unchanged": true}` only.
+- **Relay:** registers `Tools()` + `AppTools()` and `AddApps` with the
+  same gate for its own host, and always declares the extension towards
+  the daemon (`AppsCapabilities()`), so the daemon's answers carry
+  `structuredContent` and the relay's gate decides.
+- **The view** (`web/src/viewer`, built by `vite.viewer.config.ts` into
+  one HTML file with the script and CSS inline): a hand-rolled bridge
+  (`bridge.ts`, protocol `2026-01-26`; no SDK dependency) — `ui/initialize`
+  → `ui/notifications/initialized`; it handles `ui/notifications/tool-result`,
+  `tool-cancelled`, `host-context-changed`, `ui/resource-teardown`, `ping`,
+  and sends `tools/call` (viewer), `ui/open-link`,
+  `ui/request-display-mode`, `ui/notifications/size-changed`. Views of the
+  same server elect the live one over a `BroadcastChannel`
+  (`tsumiki-viewer`; newest `at`, then `seq`, then the host's tool call
+  id). The live view polls `viewer` with `since` (1 s for the first
+  minute after a change, then 3 s, 10 s after 10 minutes; backs off on
+  errors) and pauses after 30 minutes without a change (a Resume button).
+  It polls only while visible. Strings in Japanese and English
+  (`strings.ts`, the host's locale), colors from the host's style
+  variables with fallbacks. The mouse wheel zooms only with Ctrl/⌘ inline
+  (the chat scrolls), always in fullscreen (the side panel too). Under
+  480 px wide (the side panel can be about 320 px) the status and the
+  buttons each get their own row. It goes live only while on screen.
 
 ## 8. Workspace and files (`internal/workspace`)
 
@@ -558,12 +639,15 @@ render, ack, models, error, closed.
 - `tsumiki mcp`: start dir = $TSUMIKI_WORKSPACE, else $CLAUDE_PROJECT_DIR,
   else cwd. Serves MCP on stdio with `mcp.NewServer(&mcp.Implementation{Name:
   "tsumiki", Version}, &mcp.ServerOptions{Instructions: mcpserver.Instructions()})`
-  and the six `mcpserver.Tools()` registered with raw handlers
+  and the six `mcpserver.Tools()` plus `mcpserver.AppTools()` registered with raw handlers
   (`server.AddTool(tool, handler)`), which forward `tools/call` to the
   daemon with an SDK client (`mcp.NewClient` + `mcp.StreamableClientTransport{
   Endpoint: "http://127.0.0.1:<port>/mcp", HTTPClient: <adds Authorization
   and Tsumiki-Connection headers>, DisableStandaloneSSE: true}`) and return
-  the daemon's CallToolResult as is. `help` is answered locally.
+  the daemon's CallToolResult as is. `help` is answered locally. It also
+  calls `mcpserver.AddApps` (the viewer's resource and gate, §7.1) and
+  dials the daemon with `ClientOptions.Capabilities =
+  mcpserver.AppsCapabilities()`.
 - Lazy upstream: the workspace is looked up on each call until found; with
   no workspace, tools (except help) return an error result `NO_WORKSPACE:
   no .tsumiki folder found above <dir>` + `next: run "tsumiki init" in the

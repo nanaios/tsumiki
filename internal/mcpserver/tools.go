@@ -148,6 +148,11 @@ func Tools() []*mcp.Tool {
 		if spec.readOnly {
 			t.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true}
 		}
+		if spec.name == "render" {
+			// MCP Apps hosts show render results in the in-chat viewer
+			// (apps.go; other hosts never see this).
+			t.Meta = renderMeta()
+		}
 		out = append(out, t)
 	}
 	return out

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -24,6 +25,9 @@ const recentCount = 5
 type Document struct {
 	mgr *Manager
 	id  string
+	// gen tells this load of the model apart from earlier and later ones
+	// (revisions start again at 0 when a model is loaded again).
+	gen string
 
 	mu sync.Mutex // the state lock; guards everything below
 	// m is the current model. It is never modified in place: every change
@@ -65,6 +69,7 @@ func newDocument(mgr *Manager, m *model.Model, warnings []string) *Document {
 	d := &Document{
 		mgr:      mgr,
 		id:       m.ID,
+		gen:      rand.Text()[:10],
 		m:        m,
 		snap:     stripImages(m),
 		lock:     lockData{holder: HolderFree},
@@ -105,6 +110,11 @@ func (d *Document) LoadWarnings() []string {
 	defer d.mu.Unlock()
 	return slices.Clone(d.warnings)
 }
+
+// Generation tells this load of the model apart from the others: the
+// revisions start again at 0 when a model is closed and loaded again, so a
+// revision alone does not name a state. Generation and Rev together do.
+func (d *Document) Generation() string { return d.gen }
 
 // Rev returns the current revision (incremented by every change).
 func (d *Document) Rev() int {
