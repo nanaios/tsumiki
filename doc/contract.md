@@ -419,7 +419,12 @@ HTML talks to the host with JSON-RPC over `postMessage`.
   scene code). The newest view in the conversation is live: it reads the
   model again when it changes. Older views stop and show the PNG of their
   render (`このときの画像`). The view opens the editor (`ui/open-link`) and
-  goes fullscreen (`ui/request-display-mode`) when the host offers those.
+  expands (`ui/request-display-mode` `fullscreen`, button 「広げる」; back
+  with 「会話に戻す」, which stays on a superseded view) when the host offers
+  those. Claude shows a `fullscreen` view in its side panel next to the
+  conversation (full screen only where the panel can't open), and opens
+  each new view there by itself (`preferredDisplayMode`, below); a new
+  view of the same server replaces the panel's view, which returns inline.
 - **Who sees it (the gate):** `AddApps(srv, viewer)` registers the
   resource and a receiving middleware. A client that does not declare
   `capabilities.extensions["io.modelcontextprotocol/ui"].mimeTypes ∋
@@ -438,7 +443,9 @@ HTML talks to the host with JSON-RPC over `postMessage`.
   of `render.Camera`), `at` Unix ms and `seq` a per-process counter (they
   order the views; the newest is live).
 - **Resource** `ui://tsumiki/viewer.html`, MIME `text/html;profile=mcp-app`,
-  content `_meta: {"ui": {"prefersBorder": true}}`, no `csp` (one
+  content `_meta: {"ui": {"prefersBorder": true, "preferredDisplayMode":
+  "fullscreen"}}` (`preferredDisplayMode` is Claude's extension, not in the
+  spec: open in the side panel without a click), no `csp` (one
   self-contained file that needs no network: the host's default policy).
   The text is `webui.Viewer()`, i.e. `internal/webui/ui/dist/viewer.html`
   (not served over HTTP).
@@ -472,7 +479,9 @@ HTML talks to the host with JSON-RPC over `postMessage`.
   It polls only while visible. Strings in Japanese and English
   (`strings.ts`, the host's locale), colors from the host's style
   variables with fallbacks. The mouse wheel zooms only with Ctrl/⌘ inline
-  (the chat scrolls), always in fullscreen.
+  (the chat scrolls), always in fullscreen (the side panel too). Under
+  480 px wide (the side panel can be about 320 px) the status and the
+  buttons each get their own row. It goes live only while on screen.
 
 ## 8. Workspace and files (`internal/workspace`)
 

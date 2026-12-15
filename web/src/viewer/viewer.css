@@ -98,6 +98,7 @@ body {
   color: inherit;
   font: inherit;
   font-size: var(--font-text-xs-size, 12px);
+  white-space: nowrap;
   cursor: pointer;
 }
 .tv-btn:hover {
@@ -110,6 +111,29 @@ body {
 @media (pointer: coarse) {
   .tv-btn {
     min-height: 44px;
+  }
+}
+/* Narrow (a side panel is about 320 px at its smallest): the status gets a
+   row of its own and may wrap, and the buttons share the next row. */
+@media (max-width: 480px) {
+  .tv-head {
+    flex-wrap: wrap;
+  }
+  .tv-title {
+    max-width: 100%;
+  }
+  .tv-status {
+    flex: 1 1 100%;
+    white-space: normal;
+    border-radius: var(--border-radius-md, 8px);
+  }
+  .tv-actions {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .tv-actions .tv-btn {
+    flex: 1 1 auto;
+    padding: 0 8px;
   }
 }
 
@@ -146,6 +170,7 @@ body {
 .tv-hint {
   position: absolute;
   left: 10px;
+  right: 10px;
   bottom: 8px;
   color: rgba(255, 255, 255, 0.72);
   font-size: 11px;

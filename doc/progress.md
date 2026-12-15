@@ -148,6 +148,7 @@
    - 書いたもの：Go は `internal/mcpserver/apps.go`（リソース、`viewer` ツール、拡張を宣言しないクライアントから隠す門、`render` の `structuredContent`）、`Document.Generation`、`webui.Viewer`、中継役（`AppTools` と門、常駐プロセスへは拡張を宣言）。テストは `apps_test.go` と `relay_test.go` の `TestAppsThroughTheRelay`。画面は `web/src/viewer/`（`bridge.ts` はホストとのやり取り、`state.ts` は結果の読み取りと、どのビューを生かすかの選び方と間隔、`scene.ts` はエディタの 3D の部品を使う描画、`main.ts`、`strings.ts`、`viewer.css`）、`web/viewer.html`、`web/vite.viewer.config.ts`（1つの HTML にまとめる）、テスト `bridge.test.ts`、`state.test.ts`。`npm run build` が `viewer.html` も作る。
    - 確かめたこと：`go vet ./...`、`go test -race ./...`（e2e を含む）、`vitest`（384件）、`svelte-check`（エラーも警告も0件）が通る。公式の SDK（`@modelcontextprotocol/ext-apps` 2.0.4）のホスト側（AppBridge）を使い捨てのページに置き、ヘッドレスの Chromium で、ビルドしたバイナリの中継役（`tsumiki mcp`）とつないで確かめた：拡張を宣言するとツールが7つ、`render` と `viewer` の `_meta`、リソースの MIME が正しい。ビューがライブになり、`render` をし直さなくても塗った変更が映る。2つ目の `render` のビューがライブになり、1つ目は「このときの画像」に変わる。エディタを開く（`http://127.0.0.1:<ポート>/?model=...`）、全画面の求めがホストに届く。高さの知らせが届く。既定の CSP で違反もコンソールのエラーもない。
    - 確かめていないこと：実際の Claude Desktop での表示と動き（クラウドのセッションからは動かせない）。Claude Desktop の拡張機能（.mcpb）からの表示。
+   - サイドパネル（同じ日、ユーザーの依頼「サイドにあるほうが見やすい」）：リソースに `preferredDisplayMode: "fullscreen"` を付け、Claude では `render` のたびにビューが会話の横のサイドパネルに開くようにした。ボタンは「広げる」と「会話に戻す」。幅 480px より狭いときは、状態とボタンをそれぞれ1行にする。同じホスト役で、幅 340px のパネルを再現して確かめた（広げる、ドラッグとホイール、3つ目の `render` でパネルのビューが「このときの画像」になり「会話に戻す」が残る、戻すと inline）。サイドパネルが使えるのは、チャットと Cowork が一つになった画面の会話だけ（Claude の説明書）。実物ではまだ確かめていない。
    - 残したこと：ビューの単色表示の色は Go の `render` と少し違う（エディタの単色表示と同じ）。ビューで `highlight` を使うこと。
 
 ## 第5組で確かめたこと

@@ -185,6 +185,9 @@ func TestAppsForAppsHosts(t *testing.T) {
 	if len(rr.Contents) != 1 || rr.Contents[0].MIMEType != AppMIMEType || rr.Contents[0].Text != testViewerHTML {
 		t.Fatalf("viewer resource = %+v", rr.Contents)
 	}
+	if ui, _ := rr.Contents[0].Meta["ui"].(map[string]any); ui["preferredDisplayMode"] != "fullscreen" || ui["prefersBorder"] != true {
+		t.Errorf("viewer resource _meta = %v, want the side panel and a border", rr.Contents[0].Meta)
+	}
 
 	ok(t, cs, "model", map[string]any{"action": "new", "model": "entity/wolf"})
 	ok(t, cs, "edit", map[string]any{"ops": wolfOps})

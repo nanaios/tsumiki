@@ -96,7 +96,10 @@ func AddApps(srv *mcp.Server, viewer func() []byte) {
 			// No csp: the viewer is one self-contained file and needs no
 			// network (the default policy allows none). It asks the server
 			// for the model through the host (tools/call).
-			Meta: mcp.Meta{"ui": map[string]any{"prefersBorder": true}},
+			// preferredDisplayMode is Claude's extension of _meta.ui (not in
+			// the spec): Claude opens the view in its side panel, next to
+			// the conversation, where it can. Other hosts ignore it.
+			Meta: mcp.Meta{"ui": map[string]any{"prefersBorder": true, "preferredDisplayMode": "fullscreen"}},
 		}}}, nil
 	})
 	srv.AddReceivingMiddleware(appsGate(viewer))

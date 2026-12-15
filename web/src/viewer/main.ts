@@ -89,7 +89,8 @@ class Viewer {
     this.openBtn.addEventListener('click', () => void this.openEditor());
     this.fullBtn.addEventListener('click', () => void this.toggleFullscreen());
     // Inline, the wheel scrolls the chat; Ctrl or ⌘ with the wheel (and a
-    // trackpad pinch) zooms. Fullscreen, the wheel zooms.
+    // trackpad pinch) zooms. Fullscreen (Claude's side panel reports
+    // fullscreen too), the wheel zooms.
     this.stage.addEventListener(
       'wheel',
       (e) => {
@@ -270,6 +271,10 @@ class Viewer {
     return (this.ctx.availableDisplayModes ?? []).includes('fullscreen');
   }
 
+  private canInline(): boolean {
+    return (this.ctx.availableDisplayModes ?? ['inline']).includes('inline');
+  }
+
   private async toggleFullscreen(): Promise<void> {
     const mode: DisplayMode = this.fullscreen() ? 'inline' : 'fullscreen';
     try {
@@ -361,8 +366,12 @@ class Viewer {
     this.openBtn.textContent = t('openEditor');
     this.openBtn.title = t('openEditorTitle');
     this.openBtn.hidden = !(loaded && this.state?.editor && this.caps.openLinks);
-    this.fullBtn.textContent = this.fullscreen() ? t('exitFullscreen') : t('fullscreen');
-    this.fullBtn.hidden = !(live && this.canFullscreen());
+    // Expand while live; a view that is out of the conversation can always
+    // go back (also after a newer view took over).
+    const full = this.fullscreen();
+    this.fullBtn.textContent = full ? t('exitFullscreen') : t('fullscreen');
+    this.fullBtn.title = full ? t('exitFullscreenTitle') : t('fullscreenTitle');
+    this.fullBtn.hidden = full ? !this.canInline() : !(live && this.canFullscreen());
 
     this.canvas.hidden = !loaded;
     this.canvas.setAttribute('aria-label', t('canvasLabel'));

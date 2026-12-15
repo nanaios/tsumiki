@@ -74,7 +74,7 @@ Claude から人間のロックを奪う手段はありません。代わりに 
 | `render` | 見た目を画像で確かめる | `view`（front / back / left / right / top / iso、4方向を1枚にまとめる sheet、または yaw と pitch）、`size`（最大 768。既定は 512、sheet は 768）、`highlight`、`show`（model / texture / uv） | PNG 画像1枚 |
 | `help` | 詳しい仕様を読む | `topic`（例：`workflow`、`quality`、`edit.ops`、`texture.ops`、`export.java`、`coords`） | その項目の説明だけ |
 
-MCP Apps（チャットの中に画面を出す MCP の拡張）を描くホスト（Claude Desktop など）では、`render` の結果が、マウスで回せる 3D のビューとしてチャットに出ます。会話でいちばん新しいビューは、Claude のその後の変更も映します。古いビューは、その `render` の画像を出します。ビューがモデルを読むためのツール `viewer` は、Claude には見せません。Claude Code などの描かないホストには、ツール6つと結果が今までと同じに見えます（[decisions.md](decisions.md) の「チャットの中のビューア」）。
+MCP Apps（チャットの中に画面を出す MCP の拡張）を描くホスト（Claude Desktop など）では、`render` の結果が、マウスで回せる 3D のビューとして出ます（Claude では会話の横のサイドパネルに開きます）。会話でいちばん新しいビューは、Claude のその後の変更も映します。古いビューは、その `render` の画像を出します。ビューがモデルを読むためのツール `viewer` は、Claude には見せません。Claude Code などの描かないホストには、ツール6つと結果が今までと同じに見えます（[decisions.md](decisions.md) の「チャットの中のビューア」）。
 
 `help` の `workflow` と `quality` には、質を上げる作り方を書きます。1つの段階の操作はまとめて渡し、段階ごとに `render`（`view: "sheet"`）で見て直す、という進め方です。2026-12-06 に Blockbench 向けの MCP と比べて、見直さずに一度で作ると出来が落ちるとわかったためです（[mcp-comparison.md](mcp-comparison.md)）。
 
