@@ -53,6 +53,8 @@ func (m mode) String() string { return [...]string{"stateful", "legacy", "statel
 
 type seenCall struct {
 	tool, key, auth, args string
+	// apps: the call came from a client that declares MCP Apps.
+	apps bool
 }
 
 type standIn struct {
@@ -152,9 +154,10 @@ func (s *standIn) restart() {
 		opts.SupportedProtocolVersions = []string{"2025-11-25"}
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "tsumiki", Version: s.version}, opts)
-	for _, tool := range mcpserver.Tools() {
+	for _, tool := range append(mcpserver.Tools(), mcpserver.AppTools()...) {
 		srv.AddTool(tool, s.tool)
 	}
+	mcpserver.AddApps(srv, func() []byte { return []byte("<!doctype html><title>stand-in</title>") })
 	var h http.Handler = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv },
 		&mcp.StreamableHTTPOptions{Stateless: s.mode == stateless})
 	s.mcp.Store(&h)
@@ -180,7 +183,8 @@ func (s *standIn) tool(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallTo
 	_ = json.Unmarshal(req.Params.Arguments, &a)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls = append(s.calls, seenCall{tool: req.Params.Name, key: key, auth: auth, args: string(req.Params.Arguments)})
+	apps := mcpserver.SupportsApps(req.ClientCapabilities())
+	s.calls = append(s.calls, seenCall{tool: req.Params.Name, key: key, auth: auth, args: string(req.Params.Arguments), apps: apps})
 	if req.Params.Name == "model" && (a.Action == "select" || a.Action == "new") {
 		s.selected[key] = a.Model
 		return textResult("["+a.Model+"] selected", false), nil
@@ -192,7 +196,11 @@ func (s *standIn) tool(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallTo
 	if id == "" {
 		return textResult("NO_MODEL_SELECTED: no model is selected for this connection\nnext: select one", true), nil
 	}
-	return textResult(fmt.Sprintf("[%s] %s ok", id, req.Params.Name), false), nil
+	res := textResult(fmt.Sprintf("[%s] %s ok", id, req.Params.Name), false)
+	if req.Params.Name == "render" || req.Params.Name == mcpserver.ViewerTool {
+		res.StructuredContent = map[string]any{"model": id}
+	}
+	return res, nil
 }
 
 func (s *standIn) seen() []seenCall {
@@ -222,6 +230,16 @@ func (l *logBuffer) String() string {
 // startRelay runs the relay over pipes and connects an MCP client to it.
 func startRelay(t *testing.T, start string) (*mcp.ClientSession, *logBuffer) {
 	t.Helper()
+	return startRelayFor(t, start, false)
+}
+
+// testViewer is the viewer HTML the relays of the tests serve.
+const testViewer = "<!doctype html><title>relay viewer</title>"
+
+// startRelayFor is startRelay with a client that declares MCP Apps (apps)
+// or not.
+func startRelayFor(t *testing.T, start string, apps bool) (*mcp.ClientSession, *logBuffer) {
+	t.Helper()
 	logs := &logBuffer{}
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -238,12 +256,17 @@ func startRelay(t *testing.T, start string) (*mcp.ClientSession, *logBuffer) {
 			Start:   start,
 			Stdin:   stdinR,
 			Stdout:  stdoutW,
+			Viewer:  func() []byte { return []byte(testViewer) },
 			Logger:  slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		})
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).
+	opts := &mcp.ClientOptions{}
+	if apps {
+		opts.Capabilities = mcpserver.AppsCapabilities()
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, opts).
 		Connect(ctx, &mcp.IOTransport{Reader: stdoutR, Writer: stdinW}, nil)
 	if err != nil {
 		t.Fatalf("connecting to the relay: %v", err)
@@ -586,5 +609,66 @@ func TestHelpers(t *testing.T) {
 	}
 	if !notProcessed(mcp.ErrSessionMissing) || !notProcessed(errUnauthorized) || notProcessed(errors.New("connection reset")) {
 		t.Error("notProcessed")
+	}
+}
+
+// Hosts that render MCP Apps get the viewer from the relay; the relay
+// forwards its tool and declares MCP Apps upstream. Text-only hosts get
+// nothing of it.
+func TestAppsThroughTheRelay(t *testing.T) {
+	for _, m := range []mode{stateful, stateless} {
+		t.Run(m.String(), func(t *testing.T) {
+			root, e := newWorkspace(t)
+			s := newStandIn(t, root, e, m)
+
+			apps, _ := startRelayFor(t, root, true)
+			tools, err := apps.ListTools(context.Background(), nil)
+			if err != nil || len(tools.Tools) != 7 {
+				t.Fatalf("apps host tools: %v %v", tools, err)
+			}
+			rr, err := apps.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: mcpserver.ViewerURI})
+			if err != nil || len(rr.Contents) != 1 || rr.Contents[0].Text != testViewer || rr.Contents[0].MIMEType != mcpserver.AppMIMEType {
+				t.Fatalf("viewer resource: %+v %v", rr, err)
+			}
+			res := call(t, apps, "render", map[string]any{"model": "entity/wolf"})
+			if res.IsError || res.StructuredContent == nil {
+				t.Fatalf("apps host render = %+v", res)
+			}
+			res = call(t, apps, mcpserver.ViewerTool, map[string]any{"model": "entity/wolf"})
+			if res.IsError || resultText(res) != "[entity/wolf] viewer ok" || res.StructuredContent == nil {
+				t.Fatalf("viewer = %v %q", res.IsError, resultText(res))
+			}
+
+			text, _ := startRelayFor(t, root, false)
+			tools, err = text.ListTools(context.Background(), nil)
+			if err != nil || len(tools.Tools) != 6 {
+				t.Fatalf("text host tools: %v %v", tools, err)
+			}
+			for _, tool := range tools.Tools {
+				if tool.Meta != nil {
+					t.Errorf("text host: %s has _meta %v", tool.Name, tool.Meta)
+				}
+			}
+			res = call(t, text, "render", map[string]any{"model": "entity/wolf"})
+			if res.IsError || res.StructuredContent != nil {
+				t.Fatalf("text host render = %+v", res)
+			}
+			res = call(t, text, mcpserver.ViewerTool, map[string]any{"model": "entity/wolf"})
+			if !res.IsError {
+				t.Fatalf("text host viewer = %q", resultText(res))
+			}
+
+			calls := s.seen()
+			var names []string
+			for _, c := range calls {
+				names = append(names, c.tool)
+				if !c.apps {
+					t.Errorf("call %+v: the relay did not declare MCP Apps", c)
+				}
+			}
+			if strings.Join(names, ",") != "render,viewer,render" {
+				t.Fatalf("forwarded = %v", names)
+			}
+		})
 	}
 }

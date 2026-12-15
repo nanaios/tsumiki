@@ -25,6 +25,7 @@ import (
 
 	"github.com/nanaios/tsumiki/internal/core"
 	"github.com/nanaios/tsumiki/internal/model"
+	"github.com/nanaios/tsumiki/internal/webui"
 )
 
 // ConnectionHeader carries the relay's connection key. Each `tsumiki mcp`
@@ -55,10 +56,14 @@ type Options struct {
 	// EditorURL returns the editor URL of a model, e.g.
 	// "http://127.0.0.1:47300/?model=entity/wolf" (the list page for "").
 	EditorURL func(modelID string) string
-	Logger    *slog.Logger
+	// Viewer returns the in-chat viewer's HTML (an MCP App, see apps.go),
+	// nil when it is not built. Default: webui.Viewer.
+	Viewer func() []byte
+	Logger *slog.Logger
 }
 
-// New returns the MCP server of the resident process with all six tools.
+// New returns the MCP server of the resident process with all six tools,
+// and the in-chat viewer for MCP Apps hosts (the relay's connection).
 func New(o Options) *mcp.Server {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
@@ -66,14 +71,18 @@ func New(o Options) *mcp.Server {
 	if o.EditorURL == nil {
 		o.EditorURL = func(string) string { return "" }
 	}
+	if o.Viewer == nil {
+		o.Viewer = webui.Viewer
+	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: o.Version}, &mcp.ServerOptions{Instructions: Instructions()})
 	s := &server{o: o, selected: map[string]string{}, watched: map[*mcp.ServerSession]bool{}}
-	for _, t := range Tools() {
+	for _, t := range append(Tools(), AppTools()...) {
 		name := t.Name
 		srv.AddTool(t, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return s.call(ctx, name, req), nil
 		})
 	}
+	AddApps(srv, o.Viewer)
 	return srv
 }
 
@@ -138,6 +147,12 @@ func (s *server) call(ctx context.Context, name string, req *mcp.CallToolRequest
 			return errorResult("", err)
 		}
 		return textResult(Help(a.Topic))
+	case ViewerTool:
+		var a ViewerArgs
+		if err := decodeArgs(raw, &a); err != nil {
+			return errorResult("", err)
+		}
+		return c.viewer(a)
 	}
 	return errorResult("", model.Errf(model.CodeInvalidOp, "unknown tool %q", name))
 }

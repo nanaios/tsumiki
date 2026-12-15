@@ -6,6 +6,8 @@
 // The six tools are registered locally (mcpserver.Tools), so Claude Code
 // sees them even before a workspace exists; help is answered locally and
 // the other tools answer NO_WORKSPACE until `tsumiki init` has been run.
+// Hosts that render MCP Apps also get the in-chat viewer (its resource is
+// served here; its app-only viewer tool is forwarded like the others).
 // The workspace is looked up again on every call until it is found.
 //
 // When the resident process cannot be reached and the call certainly did
@@ -39,6 +41,7 @@ import (
 
 	"github.com/nanaios/tsumiki/internal/mcpserver"
 	"github.com/nanaios/tsumiki/internal/model"
+	"github.com/nanaios/tsumiki/internal/webui"
 	"github.com/nanaios/tsumiki/internal/workspace"
 )
 
@@ -54,6 +57,9 @@ type Options struct {
 	// Stdin and Stdout default to os.Stdin and os.Stdout.
 	Stdin  io.Reader
 	Stdout io.Writer
+	// Viewer returns the in-chat viewer's HTML (nil when not built).
+	// Default: webui.Viewer.
+	Viewer func() []byte
 	Logger *slog.Logger
 }
 
@@ -91,9 +97,15 @@ func Run(ctx context.Context, o Options) error {
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: mcpserver.ServerName, Version: o.Version},
 		&mcp.ServerOptions{Instructions: mcpserver.Instructions(), Logger: o.Logger})
-	for _, t := range mcpserver.Tools() {
+	for _, t := range append(mcpserver.Tools(), mcpserver.AppTools()...) {
 		srv.AddTool(t, r.handle)
 	}
+	// The in-chat viewer for hosts that render MCP Apps; the gate keeps it
+	// (and the app-only viewer tool) away from the other hosts.
+	if o.Viewer == nil {
+		o.Viewer = webui.Viewer
+	}
+	mcpserver.AddApps(srv, o.Viewer)
 	r.log.Info("relay started", "version", o.Version, "start", o.Start)
 	err = srv.Run(ctx, &mcp.IOTransport{Reader: readCloser(o.Stdin), Writer: nopWriteCloser{o.Stdout}})
 	switch {
@@ -307,7 +319,10 @@ func (r *relay) dial(ctx context.Context, e workspace.Entry) (*mcp.ClientSession
 		// cannot be resumed: fail at once instead of retrying for seconds.
 		MaxRetries: -1,
 	}
-	c := mcp.NewClient(&mcp.Implementation{Name: "tsumiki-relay", Version: r.o.Version}, &mcp.ClientOptions{Logger: r.log})
+	// The relay declares MCP Apps so that the resident process sends the
+	// viewer's data; the relay's own gate decides what its host gets.
+	c := mcp.NewClient(&mcp.Implementation{Name: "tsumiki-relay", Version: r.o.Version},
+		&mcp.ClientOptions{Logger: r.log, Capabilities: mcpserver.AppsCapabilities()})
 	return c.Connect(ctx, t, nil)
 }
 
