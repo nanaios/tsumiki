@@ -1,8 +1,8 @@
 # Tsumiki 説明書
 
-最終更新：2026-12-14
+最終更新：2026-12-16
 
-> v0.2.1 では、書き出した JSON モデルをゲームで読み込めるかと、実際の macOS と Linux でのプラグインの動きは、まだ確かめていません（起動役は CI でテストしています）。進み具合は [progress.md](progress.md)、版ごとの変更は [CHANGELOG.md](../CHANGELOG.md)（英語）にあります。
+> v0.3.0 では、書き出した JSON モデルをゲームで読み込めるか、実際の macOS と Linux でのプラグインの動き（起動役は CI でテストしています）、実際の Claude Desktop でのチャットの中のビューと拡張機能は、まだ確かめていません。進み具合は [progress.md](progress.md)、版ごとの変更は [CHANGELOG.md](../CHANGELOG.md)（英語）にあります。
 
 Tsumiki の入れ方と使い方です。仕組みや設計の理由は [spec.md](spec.md) と [decisions.md](decisions.md) にあります。
 
