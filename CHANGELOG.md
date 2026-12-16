@@ -4,10 +4,17 @@ All notable changes to Tsumiki. The format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 ### Added
 
 - **The model in the chat (MCP Apps).** In apps that render [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), such as Claude Desktop, every `render` result shows up as a 3D view of the model that you can turn with the mouse. Claude opens it in the side panel next to the conversation where it can, and in the conversation otherwise. The newest view follows Claude's changes live; older ones keep the image Claude saw. It can open the editor, and expand or go back to the conversation. Claude Code and other apps that don't render MCP Apps see the same six tools and results as before.
-- **Claude Desktop extensions.** Releases get a `.mcpb` file per system that installs Tsumiki in Claude Desktop; you choose the mod folder in the extension's settings, and the extension holds the `tsumiki` program of its version. A new workflow (`.github/workflows/mcpb.yml`) packs them from the release's programs, starts each one the way Claude Desktop does on Linux, Windows and macOS, and attaches them to the release. It can also add them to a release that already exists.
+- **Claude Desktop extensions.** Releases get a `.mcpb` file per system that installs Tsumiki in Claude Desktop; you choose the mod folder in the extension's settings, and the extension holds the `tsumiki` program of its version. A new workflow (`.github/workflows/mcpb.yml`) packs them from the release's programs, starts each one the way Claude Desktop does on Linux, Windows and macOS, and attaches them to the release. It can also add them to a release that already exists; v0.2.1 got them that way.
+
+### Known limitations
+
+- The view in the chat and the Claude Desktop extensions have not been tried in a real Claude Desktop yet. The view was checked with the official MCP Apps host library (`@modelcontextprotocol/ext-apps`) in a headless browser, side panel included, and each extension is started in CI on Linux, Windows and macOS the way Claude Desktop starts it.
+- Loading the exported JSON models in the game has not been checked yet.
 
 ## [0.2.1] - 2026-12-14
 
@@ -48,7 +55,8 @@ First release (pre-release).
 - Entity models (Box UV), block and item models (per-face UV) for Minecraft Java 1.21.x, NeoForge and Fabric; Blockbench-compatible `.bbmodel` files with PNG textures, and JSON export of block and item models.
 - The `tsumiki` CLI (`init`, `mcp`, `serve`, `open`, `status`, `stop`) and a Claude Code plugin.
 
-[Unreleased]: https://github.com/nanaios/tsumiki/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/nanaios/tsumiki/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/nanaios/tsumiki/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/nanaios/tsumiki/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/nanaios/tsumiki/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nanaios/tsumiki/releases/tag/v0.1.0
