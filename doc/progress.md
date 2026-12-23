@@ -63,6 +63,7 @@
    - プレリリースにした理由：ゲームでの確認とマーケットプレイスからの導入が、まだだからです。配布したバイナリでこの2つを確かめ、問題がなければプレリリースの印を外します（`gh release edit v0.1.0 --prerelease=false --latest`）。直すところがあれば v0.1.1 などを出します。
    - v0.2.0（2026-12-07）：プラグインが tsumiki を自分で落とす形にして、グラデーション、カメラの追従、見え方タブなどと一緒に、プレリリースとして公開しました（下の14）。マーケットプレイスからの導入は確かめました。ゲームでの確認はまだです。
    - v0.2.1（2026-12-14）：ポートの取り合いの修正（nanaios/tsumiki#3）を、Latest のリリースとして公開しました（下の16）。
+   - v0.3.0（2026-12-16）：チャットの中のビューア（MCP Apps、#9）と Claude Desktop の拡張機能（.mcpb、#7）を、Latest のリリースとして公開しました（下の19）。
 9. **Claude の作業をカメラで追う**（済み、2026-12-06。ユーザーの依頼。サブエージェントは使わず）：
    - Claude が変えた場所へ 3D ビューのカメラが動く機能を、画面側だけで足しました（Go 側とやり取りの形は変えていません）。決まりと理由は [decisions.md](decisions.md) の「Claude の作業をカメラで追う」、取り決めは contract §14 にあります。
    - 書いたもの：`web/src/viewport/follow.ts`（どこを映し、どう動かすかを決める関数）と `follow.test.ts`（23件）。`controller.ts`（変更を集める、滑らかに動かす、陰の判定、人の操作で止める）、`camera.ts`（`view`、`lens`、`setView`）、`editor.svelte.ts`（`follow`、`followPaused`、`onClaudeChange`）、`types.ts`（`ClaudeChange`、`PaintedRect`、ViewCommand の `follow`）、`LockBand.svelte`（切り替えのボタンと「追従を再開」）、カメラのアイコン、文言。
@@ -150,6 +151,11 @@
    - 確かめていないこと：実際の Claude Desktop での表示と動き（クラウドのセッションからは動かせない）。Claude Desktop の拡張機能（.mcpb）からの表示。
    - サイドパネル（同じ日、ユーザーの依頼「サイドにあるほうが見やすい」）：リソースに `preferredDisplayMode: "fullscreen"` を付け、Claude では `render` のたびにビューが会話の横のサイドパネルに開くようにした。ボタンは「広げる」と「会話に戻す」。幅 480px より狭いときは、状態とボタンをそれぞれ1行にする。同じホスト役で、幅 340px のパネルを再現して確かめた（広げる、ドラッグとホイール、3つ目の `render` でパネルのビューが「このときの画像」になり「会話に戻す」が残る、戻すと inline）。サイドパネルが使えるのは、チャットと Cowork が一つになった画面の会話だけ（Claude の説明書）。実物ではまだ確かめていない。
    - 残したこと：ビューの単色表示の色は Go の `render` と少し違う（エディタの単色表示と同じ）。ビューで `highlight` を使うこと。
+19. **v0.3.0 のリリース**（済み、2026-12-16。ユーザーの依頼「releaseしといて」。サブエージェントは使わず）：
+   - 中身：チャットの中のビューア（MCP Apps、nanaios/tsumiki#9）と、Claude Desktop の拡張機能のワークフロー（.mcpb、#7）。どちらも機能を足すものなので、0.2.2 ではなく 0.3.0 にした。CHANGELOG の Unreleased を `[0.3.0] - 2026-12-16` にし、「Known limitations」（実際の Claude Desktop ではビューも拡張機能もまだ試していないこと、ゲームでの確認）を足した。README（英語と日本語）と usage の現状の欄も 0.3.0 にし、まだ確かめていないことに実際の Claude Desktop での確認を足した。
+   - 手順：クラウドのセッションで、main（`13ec5ce`）から作ったブランチ `claude/project-thread-2pte11` に、wip/implementation（`68ebfb1`、v0.2.1 の申し送りの2行の直し）をマージし、版を 0.3.0 に上げるコミット `13483c3` を積んで、main へのプルリクエスト #10 を出した。CI（Ubuntu、Windows、macOS、Web）が通ってから、マージコミットでマージした（main = `3adaaf1`）。マージは自動モードに止められたので、ユーザーに決定のカードで確かめた（「マージして v0.3.0 を公開」を選んだ）。main の CI も通ってから、ユーザーの PC の手元の複製から Remote Control で、注釈付きのタグ `v0.3.0`（「Tsumiki v0.3.0」）を `3adaaf1` に付けて push した。PC で変わったのは、タグと `origin/main` だけで、wip/implementation と作業ツリーはそのまま。
+   - 結果：Release と Desktop extensions のワークフローがどちらも1回で通った。「Tsumiki v0.3.0」が Latest になり、6種類のバイナリ、`checksums.txt`、6つの `.mcpb` の計13個が付いた。ノートのファイルの表に `.mcpb` の列が出た最初のリリース。クラウドで Linux（amd64）のファイルと `.mcpb` を落とし、`checksums.txt` と合うこと、どちらの `tsumiki version` も `tsumiki 0.3.0` を返すこと、`.mcpb` の manifest の版が 0.3.0 であることを確かめた。
+   - 確かめていないこと：実際の Claude Desktop でのビューと拡張機能。v0.3.0 のプラグインをマーケットプレイスから入れて動かすこと。ゲームでの確認（変わらず）。
 
 ## 第5組で確かめたこと
 
@@ -204,7 +210,7 @@ Claude デスクトップアプリに入っている Claude Code（claude.exe 2.
 
 これからの担当への申し送りです。
 
-- **リリースのタグとブランチ**（2026-12-14）：クラウドのセッションからは、タグを作れません（タグの git push も、GitHub の API の `git/tags` も拒まれる）。リリースのタグは、ユーザーの PC の手元の複製から push します（Remote Control）。ブランチの push は、決められた作業ブランチのほか、wip/implementation への早送りも通りました。v0.2.1 の版上げ（`634767e`）とその記録は、ブランチ `claude/project-thread-jzqw5n` から main にマージし（#5、#6）、wip/implementation も同じところへ早送りしました（ユーザーの依頼）。
+- **リリースのタグとブランチ**（2026-12-14）：クラウドのセッションからは、タグを作れません（タグの git push も、GitHub の API の `git/tags` も拒まれる）。リリースのタグは、ユーザーの PC の手元の複製から push します（Remote Control）。ブランチの push は、決められた作業ブランチのほか、wip/implementation への早送りも通りました。v0.2.1 の版上げ（`634767e`）とその記録は、ブランチ `claude/project-thread-jzqw5n` から main にマージし（#5、#6）、wip/implementation も同じところへ早送りしました（ユーザーの依頼）。v0.3.0（2026-12-16）では、main へのマージが自動モードに止められたので、ユーザーに決定のカードで確かめてからマージしました。#10 で wip/implementation を main にマージしたので、wip/implementation は main（#7 から #10 と、その記録）へ早送りできます（`git merge --ff-only origin/main`）。
 - **server からつなぎの段階へ**：`internal/webui/ui/dist` は git の管理外です。画面を変えたら `npm run build` をやり直してから Go のバイナリを作ってください（e2e テストのバイナリにも、そのとき dist にある画面が入ります）。
 - **チャットの中のビューア（MCP Apps）を試す**：Claude Code は MCP Apps を描かないので、Claude Code では何も変わりません。実物は Claude Desktop で、`tsumiki mcp` をつなぐ（.mcpb の拡張機能か `claude_desktop_config.json`）と見られます。手元で確かめるときは、公式の SDK `@modelcontextprotocol/ext-apps` の `AppBridge`（ホスト側）を使い捨てのページに置き、MCP クライアント（拡張を `capabilities.extensions` で宣言する）で中継役とつなぎ、リソースの HTML を既定の CSP 付きの iframe（`sandbox="allow-scripts allow-same-origin"`）に入れます。拡張を宣言しないクライアントには、ビューアに関わるものは何も見えません（宣言の有無を取り違えると、何も出ないように見えます）。`viewer.html` がビルドされていないときも同じです。
 - **viewport からほかの画面へ**：3D ビューは `editor.onViewCommand` の `focus_selection` に対応しています。いまはこれを送るボタンもキーもありません。Claude の変更は `editor.onClaudeChange` で 3D ビューに届き、`follow.ts` がカメラの動きを決めます（ViewCommand の `follow` で、最後の変更を映し直します）。
